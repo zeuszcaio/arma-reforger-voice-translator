@@ -124,7 +124,7 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 
 ## Versions
 
-Each update adds 0.01 to the version (v1.00, v1.01, v1.02...). The version shows in the window title, the Settings window and the tray icon tooltip. See the [Releases](../../releases) page for what changed in each one.
+Each update adds 0.01 to the version (v1.00, v1.01, v1.02...). The version shows in the window title, the Settings window and the tray icon tooltip. See [CHANGELOG.md](CHANGELOG.md) and the Releases page for what changed in each one.
 
 ## License
 
