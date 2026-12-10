@@ -1,8 +1,13 @@
 # Arma Reforger Voice Translator
 
-![Current version](https://img.shields.io/badge/version-v1.05-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
+![Current version](https://img.shields.io/badge/version-v1.05.1-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 
-**Current version: v1.05**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+**Current version: v1.05.1**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+
+<p align="center">
+  <a href="https://github.com/zeuszcaio/arma-reforger-voice-translator/releases/latest/download/ReforgerVoiceTranslator-Setup.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/%E2%AC%87%20Download%20for%20Windows-Installer%20(.exe)-0078D4?style=for-the-badge&logo=windows&logoColor=white" height="56"></a>
+</p>
+<p align="center"><b><a href="https://github.com/zeuszcaio/arma-reforger-voice-translator/releases/latest/download/ReforgerVoiceTranslator-Setup.exe">Download ReforgerVoiceTranslator-Setup.exe</a></b> (Windows 10/11, 64-bit) · <a href="https://github.com/zeuszcaio/arma-reforger-voice-translator/releases/latest">all releases</a></p>
 
 A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, figures out the language of whoever is speaking, translates it into your language (**Brazilian Portuguese by default**, 20+ languages available), and shows the result as a translucent subtitle overlay on top of the game.
 
@@ -64,7 +69,7 @@ The tool is light: the audio analysis takes under 1% of a single CPU core on an 
 
 No Python needed.
 
-1. Open the **Releases** page of this repository and download **`ReforgerVoiceTranslator-Setup-vX.XX.exe`** from the latest release.
+1. Click the blue **Download for Windows** button at the top (or [this link](https://github.com/zeuszcaio/arma-reforger-voice-translator/releases/latest/download/ReforgerVoiceTranslator-Setup.exe)). It always downloads the latest installer, `ReforgerVoiceTranslator-Setup.exe`.
 2. Run it. Pick your language, click **Next** until it finishes. No admin rights needed.
    - It installs the program in `%LOCALAPPDATA%\Programs\ReforgerVoiceTranslator` and creates icons on the **Desktop** and in the **Start menu**.
    - The language you pick in the installer becomes the menu language and the subtitle language. You can change both later in Settings.

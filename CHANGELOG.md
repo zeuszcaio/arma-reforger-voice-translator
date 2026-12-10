@@ -2,6 +2,10 @@
 
 Each update adds 0.01 to the version. **Bold** items are big changes.
 
+## v1.05.1
+- **Big blue "Download for Windows" button at the top of the README.** It always downloads the latest installer.
+- Each Release now also gets the installer with a fixed name, `ReforgerVoiceTranslator-Setup.exe`, so the download link never changes (the versioned file is still attached too).
+
 ## v1.05
 - **One installer, no more .bat files.** Download `ReforgerVoiceTranslator-Setup-v1.05.exe`, run it and it is done: no Python, no admin rights. It creates icons on the Desktop and in the Start menu, can open the translator at the end, and has an uninstaller (Windows Settings → Apps).
 - **The installer is in 11 languages, and the language you pick becomes the menu and subtitle language** the first time.
