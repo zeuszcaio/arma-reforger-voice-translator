@@ -53,7 +53,7 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
 
 ## Requirements
 
-- Windows 10 or 11.
+- Windows 10 or 11, **64-bit**. 32-bit Windows is not supported (Arma Reforger itself also needs 64-bit). The `.exe` is 64-bit.
 - Python 3.10 or newer. Developed and used with 3.12 to 3.15.
 - A free **Groq** API key from <https://console.groq.com>. No credit card needed.
 - Arma Reforger in **Borderless Windowed** mode. Windows doesn't allow overlays on top of exclusive fullscreen.

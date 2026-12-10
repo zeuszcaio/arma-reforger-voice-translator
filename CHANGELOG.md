@@ -7,6 +7,7 @@ Each update adds 0.01 to the version. **Bold** items are big changes.
 - **The .exe is built automatically by GitHub Actions when a Release is published** (and on demand from the Actions tab), and attached to the Release.
 - The program finds `config.ini`, `vocabulary.txt` and the key next to the `.exe`, and "Save and restart" in Settings works in the `.exe` too.
 - README: how to download the `.exe` and what to do about the SmartScreen/antivirus warning.
+- README: only 64-bit Windows is supported.
 
 ## v1.02
 - **Menus in 12 languages: English, Portuguese (Brazil), Spanish, Russian, German, French, Polish, Czech, Ukrainian, Simplified Chinese, Italian and Turkish.** Pick one in Settings ("Menu language"). It covers the main window, the Settings window, the tray menu, the overlay warnings and the error messages.
