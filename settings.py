@@ -9,7 +9,7 @@ import re
 import tkinter as tk
 from tkinter import ttk
 
-from services import AUTO, LANGUAGES, find_language, is_yes
+from services import AUTO, LANGUAGES, VERSION, find_language, is_yes
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 FILE = os.path.join(FOLDER, "config.ini")
@@ -93,7 +93,7 @@ class SettingsWindow:
         self.vars = {}
 
         self.window = tk.Toplevel(root)
-        self.window.title("Reforger Voice Translator - Settings")
+        self.window.title(f"Reforger Voice Translator v{VERSION} - Settings")
         self.window.configure(bg="#1e1e1e", padx=12, pady=10)
         self.window.resizable(False, False)
         self.window.attributes("-topmost", True)
@@ -162,7 +162,7 @@ class SettingsWindow:
         buttons.grid(row=row, column=0, columnspan=2, pady=(14, 0))
         tk.Button(buttons, text="Save and restart", width=18, command=self.save).pack(side="left", padx=4)
         tk.Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side="left", padx=4)
-        tk.Label(self.window, text="Places, vehicles and weapons: edit vocabulary.txt",
+        tk.Label(self.window, text=f"Version {VERSION}   |   Places, vehicles and weapons: edit vocabulary.txt",
                  bg="#1e1e1e", fg="#888888", font=("Segoe UI", 8)).grid(row=row + 1, column=0,
                                                                          columnspan=2, pady=(6, 0))
 

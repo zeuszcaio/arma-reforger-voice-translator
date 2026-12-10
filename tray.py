@@ -2,7 +2,7 @@
 """
 Translator icon next to the Windows clock (system tray).
 
-Right click: Show window / Turn overlay on-off / Settings / Quit translator.
+Right click: Show window / Turn overlay on-off / Settings / Technical info / Quit translator.
 Double click: shows the window.
 Built only with Windows itself (ctypes), nothing to install.
 """
@@ -67,7 +67,8 @@ shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICOND
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
 OPTIONS = [(1, "Show window", "show"), (2, "Turn overlay on/off (Ctrl+F8)", "toggle"),
-           (4, "Settings...", "settings"), (None, None, None), (3, "Quit translator", "quit")]
+           (4, "Settings...", "settings"), (5, "Technical info window (log)", "log"),
+           (None, None, None), (3, "Quit translator", "quit")]
 
 
 class Tray(threading.Thread):

@@ -14,6 +14,9 @@ import time
 
 import requests
 
+# Program version (each update adds 0.01). Also the GitHub Release number.
+VERSION = "1.01"
+
 
 CONNECTION_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
 

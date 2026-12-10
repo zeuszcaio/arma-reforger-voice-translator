@@ -24,24 +24,67 @@ import wave
 import tkinter as tk
 from tkinter import scrolledtext
 
-import numpy as np
+FOLDER = os.path.dirname(os.path.abspath(__file__))
+LOG_FILE = os.path.join(FOLDER, "log.txt")
+_log_started = False
+_error_console_open = False
+
+
+# ----------------------------------------------------------------------------
+# Errors: the program runs without a console window, so when something goes
+# wrong it opens a cmd window showing what happened and the log.
+# ----------------------------------------------------------------------------
+
+def open_cmd(command, title):
+    import subprocess
+    subprocess.Popen(f'cmd /k "chcp 65001 >nul & title {title} & {command}"',
+                     creationflags=0x00000010, cwd=FOLDER)   # 0x10 = new console window
+
+
+def open_log():
+    """Black window with live technical info (option in the icon next to the clock).
+    Closing this window does not close the translator."""
+    open_cmd("color 0A & powershell -NoProfile -Command \"Get-Content -LiteralPath '" + LOG_FILE +
+             "' -Encoding UTF8 -Wait -Tail 300\"", "Reforger Voice Translator - technical info (you can close it)")
+
+
+def show_error(text):
+    """Writes the error to log.txt and opens cmd with the error and the log (once per run)."""
+    global _error_console_open
+    if _log_started:
+        print("\n===== ERROR =====\n" + text)
+    else:
+        try:
+            with open(LOG_FILE, "a", encoding="utf-8") as f:
+                f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n===== ERROR =====\n" + text + "\n")
+        except Exception:
+            pass
+    if _error_console_open:
+        return
+    _error_console_open = True
+    try:
+        open_cmd(f'type "{LOG_FILE}" & echo. & echo ======================================== & '
+                 'echo The translator hit an error. What happened is written above. & '
+                 'echo All of this is also saved in log.txt, in the translator folder.',
+                 "Reforger Voice Translator - ERROR")
+    except Exception:
+        warn(text)
+
 
 try:
+    import numpy as np
     import pyaudiowpatch as pyaudio
-except ImportError:
-    print("The libraries are not installed. Run 'install.bat' first.")
-    input("Press Enter to close...")
+    import services
+    from services import is_yes
+except ImportError as e:
+    show_error(f"A library is missing: {e}\n\n"
+               "Run install.bat and then open the translator again.")
     sys.exit(1)
 
 try:
     import webrtcvad  # comes from the webrtcvad-wheels package (optional)
 except ImportError:
     webrtcvad = None
-
-import services
-from services import is_yes
-
-FOLDER = os.path.dirname(os.path.abspath(__file__))
 TARGET_RATE = 16000        # the transcription service works with 16 kHz
 FRAME_MS = 30              # the speech detector looks at 30 ms pieces
 FRAME_SAMPLES = TARGET_RATE * FRAME_MS // 1000
@@ -140,11 +183,20 @@ def disable_quick_edit():
 
 
 def start_log():
+    global _log_started
     disable_quick_edit()
-    file = open(os.path.join(FOLDER, "log.txt"), "w", encoding="utf-8")
+    open(LOG_FILE, "w", encoding="utf-8").close()        # start a fresh log
+    file = open(LOG_FILE, "a", encoding="utf-8")         # "a": the error window reads it too
     sys.stdout = Tee(sys.__stdout__, file)
     sys.stderr = Tee(sys.__stderr__, file)
-    print("Reforger Voice Translator started at", time.strftime("%Y-%m-%d %H:%M:%S"))
+    _log_started = True
+    print(f"Reforger Voice Translator v{services.VERSION} started at", time.strftime("%Y-%m-%d %H:%M:%S"))
+
+    def thread_error(args):
+        import traceback
+        show_error(f"Error in the '{args.thread.name if args.thread else '?'}' part of the translator:\n" +
+                   "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
+    threading.excepthook = thread_error
 
 
 def read_config():
@@ -462,6 +514,9 @@ class Listener(threading.Thread):
                     sent_partial = True
 
     def send(self, frames, final):
+        seconds = len(frames) * FRAME_MS / 1000
+        print(f"[{time.strftime('%H:%M:%S')}] [voice] phrase {self.next_id}: "
+              f"{'complete' if final else 'partial'}, {seconds:.1f}s of audio, background={self.background:.0f}")
         self.out_queue.put(self.next_id, final, to_wav(np.concatenate(frames)))
 
 
@@ -499,10 +554,16 @@ class Transcriber(threading.Thread):
                 final, wav = self.in_queue.refresh(phrase_id, final, wav)
             self.last = time.time()
             try:
+                started = time.time()
                 text, language = self.service.transcribe(wav, self.context)
                 self.screen_queue.put(("connection", True))
                 text = (text or "").strip()
+                # Only the language and timing are shown; what was said never goes to the log.
+                print(f"[{time.strftime('%H:%M:%S')}] [groq] transcription of phrase {phrase_id}: "
+                      f"{time.time() - started:.1f}s, language={language or '?'}, words={len(text.split())}")
                 if is_ghost(text, language, self.allowed, self.recent, self.ignore):
+                    print(f"[{time.strftime('%H:%M:%S')}] [filter] phrase {phrase_id} dropped "
+                          "(noise, invented phrase or just 'ok/yeah')")
                     if final:
                         self.screen_queue.put(("remove", phrase_id))
                     continue
@@ -548,7 +609,11 @@ class Translator(threading.Thread):
                 if services.same_language(language, self.service.output):
                     translation = text
                 else:
+                    started = time.time()
                     translation = self.service.translate(text, language)
+                    via = "Google" if translation.endswith("(G)") else "Groq"
+                    print(f"[{time.strftime('%H:%M:%S')}] [translation] phrase {phrase_id} via {via}: "
+                          f"{time.time() - started:.1f}s")
                 if final:
                     # Never log what was said (privacy), only that a phrase arrived.
                     print(f"[phrase] {time.strftime('%H:%M:%S')} language={language} words={len(text.split())}")
@@ -579,12 +644,12 @@ class Window:
         self.only_with_game = False
         self.turned_off_manually = False
         self.game_seen = False
-        self.connected = True
+        self.connected = None
         self.last_warning = ""
         self.settings_window = None
         self.lines = {}    # id -> (time, final, language, original, translation)
 
-        root.title("Reforger Voice Translator")
+        root.title(f"Reforger Voice Translator v{services.VERSION}")
         root.geometry("720x480")
         root.configure(bg="#1e1e1e")
 
@@ -712,12 +777,15 @@ class Window:
                         return
                     elif item[1] == "settings":
                         self.open_settings()
+                    elif item[1] == "log":
+                        open_log()
                     else:
                         self.hotkey(item[1])
                 elif item[0] == "connection":
                     if item[1] != self.connected:
                         self.connected = item[1]
-                        print("[connection]", "back" if item[1] else "lost")
+                        print(f"[{time.strftime('%H:%M:%S')}] [connection]",
+                              "OK, connected to Groq" if item[1] else "LOST, no internet")
                         if self.overlay:
                             self.overlay.connection_warning(item[1])
                 elif item[0] == "limit":
@@ -765,8 +833,8 @@ def main():
     key = read_key(cfg)
     if not key:
         print("Service key not found.")
-        warn("Groq key not found.\n\nOpen groq_key.txt in the translator folder, "
-             "paste your key on the last line and save.")
+        show_error("Groq key not found.\n\nOpen groq_key.txt in the translator folder, "
+                   "paste your key on the last line and save.")
         sys.exit(1)
 
     if webrtcvad is None:
@@ -790,6 +858,11 @@ def main():
     print("Capture, analysis, transcription and translation started (4 threads).")
 
     root = tk.Tk()
+
+    def window_error(kind, value, tb):
+        import traceback
+        show_error("Error in the translator window:\n" + "".join(traceback.format_exception(kind, value, tb)))
+    root.report_callback_exception = window_error
     overlay = None
     try:
         import overlay as overlay_module
@@ -808,8 +881,7 @@ def main():
             keys["toggle"], keys["lock_move"], keys["clear"]))
     except Exception:
         import traceback
-        print("Could not create the in-game overlay:")
-        traceback.print_exc()
+        show_error("Could not create the in-game overlay:\n" + traceback.format_exc())
     window = Window(root, listener, screen_queue, overlay)
     window.service = service
     window.only_with_game = only_with_game
@@ -818,11 +890,11 @@ def main():
     tray = None
     try:
         import tray as tray_module
-        tray = tray_module.Tray(screen_queue)
+        tray = tray_module.Tray(screen_queue, f"Reforger Voice Translator v{services.VERSION}")
         tray.start()
     except Exception:
         import traceback
-        traceback.print_exc()
+        show_error("Could not create the icon next to the clock:\n" + traceback.format_exc())
     # Closing the window with X only hides it; to quit, use the icon next to the clock.
     root.protocol("WM_DELETE_WINDOW", window.hide if tray else root.destroy)
     if tray and not is_yes(cfg["overlay"].get("show_window_on_start", "no")):
@@ -853,6 +925,4 @@ if __name__ == "__main__":
         raise
     except Exception:
         import traceback
-        traceback.print_exc()
-        warn("The translator hit an error and will close.\n\n" + traceback.format_exc()[-800:] +
-             "\n\nDetails are in log.txt, in the translator folder.")
+        show_error("The translator hit an error and will close.\n\n" + traceback.format_exc())

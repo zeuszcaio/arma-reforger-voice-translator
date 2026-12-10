@@ -38,8 +38,9 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
   | `Ctrl+F8` | Turn the overlay on or off. When off, it also stops listening, so no API quota is used. A small red dot marks that it is off. |
   | `Ctrl+F9` | Unlock to move or resize the overlay (drag it, use the ◢ corner), or lock it (click-through). |
   | `Ctrl+F10` | Clear the overlay. |
-- Runs without a console window. A **system tray icon** offers Show window, Toggle overlay, Settings and Quit.
+- Runs without a console window. A **system tray icon** offers Show window, Toggle overlay, Settings, Technical info and Quit. **Technical info** opens a black console window with live diagnostics: connection, which sound output is captured, detected phrases, Groq timing and errors. It shows language and word counts, never what was said, and closing it doesn't close the translator.
 - **Settings window** (from the tray icon) for the **input language** (Auto or a fixed one) and **output language**, opacity, font size, number of lines, display time, hotkeys and noise-rejection strength. It also has bars showing how much of today's **free Groq quota** has been used.
+- If the program crashes or a library is missing, a **cmd window opens by itself** showing the error and the log.
 - On-overlay warnings: orange when the free quota is running low, red for errors, and a persistent "NO INTERNET CONNECTION" banner until the connection comes back.
 - Can hide sentences that are already in the output language (e.g. people who speak your language).
 - **Privacy:** no conversation history is saved. `log.txt` only records diagnostics (timestamp, language and word count), never what was said. Your own microphone is never captured.
@@ -120,6 +121,10 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 - **Game noise turns into text:** raise `min_voice_pitch` (e.g. to `0.6`) or `above_background` (e.g. to `2.5`).
 - **Quiet or distant voices are missed:** lower `above_background` and `min_volume`.
 - **The overlay doesn't show in game:** switch the game to Borderless Windowed.
+
+## Versions
+
+Each update adds 0.01 to the version (v1.00, v1.01, v1.02...). The version shows in the window title, the Settings window and the tray icon tooltip. See the [Releases](../../releases) page for what changed in each one.
 
 ## License
 
