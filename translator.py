@@ -26,7 +26,9 @@ from tkinter import scrolledtext
 
 from ui_text import t   # user interface texts in the chosen language (ui_text.py)
 
-FOLDER = os.path.dirname(os.path.abspath(__file__))
+# Folder with config.ini, vocabulary.txt and the key. When running as the .exe,
+# that is the folder of the .exe (not the temporary folder PyInstaller unpacks to).
+FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
 LOG_FILE = os.path.join(FOLDER, "log.txt")
 _log_started = False
 _error_console_open = False
@@ -686,7 +688,10 @@ class Window:
         """Opens the translator again (with the new settings) and closes this one."""
         import subprocess
         print("[settings] saved, restarting")
-        subprocess.Popen([sys.executable, os.path.join(FOLDER, "translator.py"), "--wait"], cwd=FOLDER)
+        if getattr(sys, "frozen", False):       # running as the .exe
+            subprocess.Popen([sys.executable, "--wait"], cwd=FOLDER)
+        else:
+            subprocess.Popen([sys.executable, os.path.join(FOLDER, "translator.py"), "--wait"], cwd=FOLDER)
         self.root.destroy()
 
     def show_window(self):

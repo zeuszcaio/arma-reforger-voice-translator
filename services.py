@@ -9,6 +9,7 @@ and the models in config.ini.
 
 import difflib
 import os
+import sys
 import re
 import time
 
@@ -17,7 +18,7 @@ import requests
 from ui_text import t
 
 # Program version (each update adds 0.01). Also the GitHub Release number.
-VERSION = "1.02"
+VERSION = "1.03"
 
 
 CONNECTION_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
@@ -29,7 +30,9 @@ class RateLimitError(Exception):
         self.wait = wait
 
 
-FOLDER = os.path.dirname(os.path.abspath(__file__))
+# Folder with config.ini, vocabulary.txt and the key. When running as the .exe,
+# that is the folder of the .exe (not the temporary folder PyInstaller unpacks to).
+FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
 
 
 class Vocabulary:

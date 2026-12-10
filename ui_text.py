@@ -10,8 +10,11 @@ The log (technical info window) stays in English.
 
 import configparser
 import os
+import sys
 
-FOLDER = os.path.dirname(os.path.abspath(__file__))
+# Folder with config.ini, vocabulary.txt and the key. When running as the .exe,
+# that is the folder of the .exe (not the temporary folder PyInstaller unpacks to).
+FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
 SECTION, KEY, DEFAULT = "overlay", "menu_language", "en"
 CONFIG_NAMES = {"pt": "portuguese", "en": "english", "es": "spanish", "ru": "russian", "de": "german",
                 "fr": "french", "pl": "polish", "cs": "czech", "uk": "ukrainian", "zh": "chinese",

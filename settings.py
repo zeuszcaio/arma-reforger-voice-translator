@@ -5,6 +5,7 @@ Saves to config.ini keeping the comments, then restarts the translator.
 """
 
 import os
+import sys
 import re
 import tkinter as tk
 from tkinter import ttk
@@ -13,7 +14,9 @@ import ui_text
 from services import LANGUAGES, VERSION, find_language, is_yes
 from ui_text import t
 
-FOLDER = os.path.dirname(os.path.abspath(__file__))
+# Folder with config.ini, vocabulary.txt and the key. When running as the .exe,
+# that is the folder of the .exe (not the temporary folder PyInstaller unpacks to).
+FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
 FILE = os.path.join(FOLDER, "config.ini")
 
 # (section, key, label on screen [key in ui_text.py], type, extra)

@@ -1,8 +1,8 @@
 # Arma Reforger Voice Translator
 
-![Current version](https://img.shields.io/badge/version-v1.02-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
+![Current version](https://img.shields.io/badge/version-v1.03-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 
-**Current version: v1.02**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+**Current version: v1.03**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, figures out the language of whoever is speaking, translates it into your language (**Brazilian Portuguese by default**, 20+ languages available), and shows the result as a translucent subtitle overlay on top of the game.
 
@@ -60,7 +60,20 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
 
 The tool is light: the audio analysis takes under 1% of a single CPU core on an i7-3770. Transcription and translation run in the cloud.
 
-## Installation
+## Download the .exe (easiest)
+
+No Python needed.
+
+1. Open the **Releases** page of this repository and download `ReforgerVoiceTranslator-vX.XX-windows.zip` from the latest release.
+2. Extract the zip to a folder of your own (for example `Documents\ReforgerVoiceTranslator`). Keep `config.ini`, `vocabulary.txt` and `groq_key.example.txt` next to the `.exe`.
+3. Run `ReforgerVoiceTranslator.exe` once. It creates `groq_key.txt`. Open that file, paste your Groq key on the last line and save it.
+4. Run the `.exe` again. The icon shows up next to the clock.
+
+**Windows SmartScreen or your antivirus may warn about the .exe.** That is normal for small programs that are not code-signed. On the blue SmartScreen window, click **More info → Run anyway**. If you prefer, you can run from the source code instead (below), which does the same thing.
+
+The `.exe` is built automatically by GitHub Actions (`.github/workflows/build-exe.yml`) every time a Release is published, and it can also be built by hand from the **Actions** tab (**Build Windows .exe → Run workflow**). The zip is then available as an artifact of that run.
+
+## Installation (from source)
 
 1. Install Python from <https://www.python.org/downloads/windows/> and tick **"Add python.exe to PATH"**.
 2. Download or clone this repository.
@@ -116,7 +129,8 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 | `config.ini` | Settings |
 | `vocabulary.txt` | Game vocabulary. Format: `term` or `term = fixed translation` (Portuguese). |
 | `groq_key.example.txt` | Template for your key file (`groq_key.txt`, never committed) |
-| `install.bat` / `Start Translator.bat` | Installer and launcher |
+| `install.bat` / `Start Translator.bat` | Installer and launcher (source version) |
+| `.github/workflows/build-exe.yml` | Builds the Windows `.exe` with PyInstaller |
 
 ## Switching services
 
