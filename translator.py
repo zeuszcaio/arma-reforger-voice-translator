@@ -24,6 +24,8 @@ import wave
 import tkinter as tk
 from tkinter import scrolledtext
 
+from ui_text import t   # user interface texts in the chosen language (ui_text.py)
+
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 LOG_FILE = os.path.join(FOLDER, "log.txt")
 _log_started = False
@@ -45,7 +47,7 @@ def open_log():
     """Black window with live technical info (option in the icon next to the clock).
     Closing this window does not close the translator."""
     open_cmd("color 0A & powershell -NoProfile -Command \"Get-Content -LiteralPath '" + LOG_FILE +
-             "' -Encoding UTF8 -Wait -Tail 300\"", "Reforger Voice Translator - technical info (you can close it)")
+             "' -Encoding UTF8 -Wait -Tail 300\"", t("app") + " - " + t("cmd_log_title"))
 
 
 def show_error(text):
@@ -64,9 +66,8 @@ def show_error(text):
     _error_console_open = True
     try:
         open_cmd(f'type "{LOG_FILE}" & echo. & echo ======================================== & '
-                 'echo The translator hit an error. What happened is written above. & '
-                 'echo All of this is also saved in log.txt, in the translator folder.',
-                 "Reforger Voice Translator - ERROR")
+                 f'echo {t("cmd_error_line1")} & echo {t("cmd_error_line2")}',
+                 t("app") + " - " + t("cmd_error_title"))
     except Exception:
         warn(text)
 
@@ -77,8 +78,7 @@ try:
     import services
     from services import is_yes
 except ImportError as e:
-    show_error(f"A library is missing: {e}\n\n"
-               "Run install.bat and then open the translator again.")
+    show_error(t("err_missing_lib", e=e, bat="install.bat"))
     sys.exit(1)
 
 try:
@@ -194,7 +194,7 @@ def start_log():
 
     def thread_error(args):
         import traceback
-        show_error(f"Error in the '{args.thread.name if args.thread else '?'}' part of the translator:\n" +
+        show_error(t("err_thread", name=args.thread.name if args.thread else "?") + "\n" +
                    "".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
     threading.excepthook = thread_error
 
@@ -322,11 +322,11 @@ class Capture(threading.Thread):
         try:
             dev = find_device(p, self.device_name)
         except Exception as e:
-            self.screen_queue.put(("status", f"Error finding the sound output: {e}"))
+            self.screen_queue.put(("error", t("err_find_output", e=e)))
             return
         channels = int(dev["maxInputChannels"])
         rate = int(dev["defaultSampleRate"])
-        self.screen_queue.put(("status", f"Listening: {dev['name']}"))
+        self.screen_queue.put(("status", t("status_listening_dev", name=dev["name"])))
         stream = p.open(format=pyaudio.paInt16, channels=channels, rate=rate,
                         input=True, input_device_index=dev["index"],
                         frames_per_buffer=int(rate * 0.1))
@@ -334,7 +334,7 @@ class Capture(threading.Thread):
             try:
                 raw = stream.read(int(rate * 0.1), exception_on_overflow=False)
             except Exception as e:
-                self.screen_queue.put(("status", f"Error reading audio: {e}"))
+                self.screen_queue.put(("error", t("err_read_audio", e=e)))
                 time.sleep(1)
                 continue
             self.audio_queue.put((raw, channels, rate))
@@ -584,14 +584,14 @@ class Transcriber(threading.Thread):
                     continue
                 self.text_queue.put(phrase_id, final, (language or "?", text))
             except services.RateLimitError as e:
-                self.screen_queue.put(("status", f"Free plan limit reached. Waiting {e.wait:.0f}s..."))
+                self.screen_queue.put(("status", t("limit_wait", s=f"{e.wait:.0f}")))
                 self.screen_queue.put(("limit", self.service.limit_warning()))
                 time.sleep(e.wait)
             except services.CONNECTION_ERRORS:
                 self.screen_queue.put(("connection", False))
                 time.sleep(3)
             except Exception as e:
-                self.screen_queue.put(("status", f"Transcription error: {e}"))
+                self.screen_queue.put(("error", t("err_transcription", e=e)))
                 time.sleep(2)
 
 
@@ -618,13 +618,13 @@ class Translator(threading.Thread):
                     # Never log what was said (privacy), only that a phrase arrived.
                     print(f"[phrase] {time.strftime('%H:%M:%S')} language={language} words={len(text.split())}")
                 self.screen_queue.put(("phrase", phrase_id, final, language, text, translation))
-                self.screen_queue.put(("status", "Ok"))
+                self.screen_queue.put(("status", t("status_ok")))
                 self.screen_queue.put(("limit", self.service.limit_warning()))
             except services.CONNECTION_ERRORS:
                 self.screen_queue.put(("connection", False))
                 time.sleep(3)
             except Exception as e:
-                self.screen_queue.put(("status", f"Translation error: {e}"))
+                self.screen_queue.put(("error", t("err_translation", e=e)))
                 time.sleep(1)
 
 
@@ -649,16 +649,16 @@ class Window:
         self.settings_window = None
         self.lines = {}    # id -> (time, final, language, original, translation)
 
-        root.title(f"Reforger Voice Translator v{services.VERSION}")
+        root.title(f"{t('app')} v{services.VERSION}")
         root.geometry("720x480")
         root.configure(bg="#1e1e1e")
 
         top = tk.Frame(root, bg="#1e1e1e")
         top.pack(fill="x", padx=8, pady=6)
-        self.button = tk.Button(top, text="Pause", width=10, command=self.toggle)
+        self.button = tk.Button(top, text=t("btn_pause"), width=12, command=self.toggle)
         self.button.pack(side="left")
-        tk.Button(top, text="Clear", width=10, command=self.clear).pack(side="left", padx=6)
-        self.status = tk.Label(top, text="Starting...", fg="#bbbbbb", bg="#1e1e1e", anchor="w")
+        tk.Button(top, text=t("btn_clear"), width=12, command=self.clear).pack(side="left", padx=6)
+        self.status = tk.Label(top, text=t("status_starting"), fg="#bbbbbb", bg="#1e1e1e", anchor="w")
         self.status.pack(side="left", fill="x", expand=True, padx=8)
 
         self.text = scrolledtext.ScrolledText(root, wrap="word", bg="#111111", fg="#dddddd",
@@ -695,8 +695,8 @@ class Window:
 
     def toggle(self, pause=None):
         self.listener.paused = (not self.listener.paused) if pause is None else pause
-        self.button.configure(text="Resume" if self.listener.paused else "Pause")
-        self.status.configure(text="Paused" if self.listener.paused else "Listening")
+        self.button.configure(text=t("btn_resume") if self.listener.paused else t("btn_pause"))
+        self.status.configure(text=t("status_paused") if self.listener.paused else t("status_listening"))
 
     def clear(self):
         self.lines.clear()
@@ -720,8 +720,8 @@ class Window:
                 self.toggle(pause=False)
         elif name == "lock_move":
             self.overlay.toggle_lock()
-            self.status.configure(text="Overlay locked" if self.overlay.locked
-                                  else "Overlay in move mode")
+            self.status.configure(text=t("overlay_locked") if self.overlay.locked
+                                  else t("overlay_move"))
         elif name == "clear":
             self.clear()
 
@@ -732,7 +732,7 @@ class Window:
                 if self.overlay:
                     self.overlay.show(True)
                 self.toggle(pause=False)
-            self.status.configure(text="Game detected: overlay on")
+            self.status.configure(text=t("game_detected"))
         else:
             if self.game_seen:
                 # The game was open and now it closed: the translator closes too.
@@ -762,11 +762,11 @@ class Window:
         try:
             while True:
                 item = self.screen_queue.get_nowait()
-                if item[0] == "status":
+                if item[0] in ("status", "error"):
                     self.status.configure(text=item[1])
-                    if item[1] != "Ok":
+                    if item[1] != t("status_ok"):
                         print("[status]", item[1])
-                    if "error" in item[1].lower() and self.overlay:
+                    if item[0] == "error" and self.overlay:
                         self.overlay.error_warning(item[1])     # errors show on the overlay
                 elif item[0] == "tray":
                     print("[tray]", item[1])
@@ -833,8 +833,7 @@ def main():
     key = read_key(cfg)
     if not key:
         print("Service key not found.")
-        show_error("Groq key not found.\n\nOpen groq_key.txt in the translator folder, "
-                   "paste your key on the last line and save.")
+        show_error(t("err_no_key", file=cfg.get("service", "key_file", fallback="groq_key.txt")))
         sys.exit(1)
 
     if webrtcvad is None:
@@ -861,7 +860,7 @@ def main():
 
     def window_error(kind, value, tb):
         import traceback
-        show_error("Error in the translator window:\n" + "".join(traceback.format_exception(kind, value, tb)))
+        show_error(t("err_window") + "\n" + "".join(traceback.format_exception(kind, value, tb)))
     root.report_callback_exception = window_error
     overlay = None
     try:
@@ -881,7 +880,7 @@ def main():
             keys["toggle"], keys["lock_move"], keys["clear"]))
     except Exception:
         import traceback
-        show_error("Could not create the in-game overlay:\n" + traceback.format_exc())
+        show_error(t("err_overlay") + "\n" + traceback.format_exc())
     window = Window(root, listener, screen_queue, overlay)
     window.service = service
     window.only_with_game = only_with_game
@@ -890,11 +889,11 @@ def main():
     tray = None
     try:
         import tray as tray_module
-        tray = tray_module.Tray(screen_queue, f"Reforger Voice Translator v{services.VERSION}")
+        tray = tray_module.Tray(screen_queue, f"{t('app')} v{services.VERSION}")
         tray.start()
     except Exception:
         import traceback
-        show_error("Could not create the icon next to the clock:\n" + traceback.format_exc())
+        show_error(t("err_tray") + "\n" + traceback.format_exc())
     # Closing the window with X only hides it; to quit, use the icon next to the clock.
     root.protocol("WM_DELETE_WINDOW", window.hide if tray else root.destroy)
     if tray and not is_yes(cfg["overlay"].get("show_window_on_start", "no")):
@@ -913,7 +912,7 @@ def warn(text):
     """Shows a Windows message box (the program runs without a console window)."""
     try:
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, text, "Reforger Voice Translator", 0x30)
+        ctypes.windll.user32.MessageBoxW(None, text, t("app"), 0x30)
     except Exception:
         print(text)
 
@@ -925,4 +924,4 @@ if __name__ == "__main__":
         raise
     except Exception:
         import traceback
-        show_error("The translator hit an error and will close.\n\n" + traceback.format_exc())
+        show_error(t("err_fatal") + "\n\n" + traceback.format_exc())

@@ -9,37 +9,40 @@ import re
 import tkinter as tk
 from tkinter import ttk
 
-from services import AUTO, LANGUAGES, VERSION, find_language, is_yes
+import ui_text
+from services import LANGUAGES, VERSION, find_language, is_yes
+from ui_text import t
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 FILE = os.path.join(FOLDER, "config.ini")
 
-# (section, key, label on screen, type, extra)
+# (section, key, label on screen [key in ui_text.py], type, extra)
 FIELDS = [
-    ("Languages", None, None, "title", None),
-    ("service", "input_language", "Input language (who is speaking)", "language", "auto"),
-    ("service", "output_language", "Output language (subtitles)", "language", "portuguese"),
-    ("Overlay", None, None, "title", None),
-    ("overlay", "opacity", "Background opacity", "scale", (0.2, 1.0, 0.05)),
-    ("overlay", "font_size", "Font size", "scale", (10, 28, 1)),
-    ("overlay", "lines", "Lines on screen", "scale", (1, 8, 1)),
-    ("overlay", "hide_after", "Seconds until a line disappears", "scale", (3, 30, 1)),
-    ("overlay", "new_line_flash", "New line flash (seconds)", "scale", (0, 2, 0.1)),
-    ("overlay", "show_original", "Show the original text (small)", "yesno", None),
-    ("overlay", "hide_output_language", "Hide lines already in the output language", "yesno", None),
-    ("overlay", "only_with_game", "Only listen while the game is open", "yesno", None),
-    ("overlay", "always_show", "Show the overlay even without the game", "yesno", None),
-    ("Hotkeys", None, None, "title", None),
-    ("overlay", "hotkey_toggle", "Turn on/off", "text", None),
-    ("overlay", "hotkey_lock_move", "Lock/move", "text", None),
-    ("overlay", "hotkey_clear", "Clear", "text", None),
-    ("Speech detection", None, None, "title", None),
-    ("audio", "min_voice_pitch", "Strictness against noise (voice pitch)", "scale", (0.3, 0.8, 0.05)),
-    ("audio", "above_background", "Voice above engine/rotor (x times)", "scale", (1.0, 4.0, 0.1)),
-    ("audio", "min_volume", "Minimum volume", "scale", (50, 1500, 50)),
-    ("audio", "device", "Sound output (empty = default)", "text", None),
-    ("service", "allowed_languages", "Only these languages (empty = all)", "text", None),
-    ("service", "ignore_words", "Ignore speech with only these words", "text", None),
+    ("sec_languages", None, None, "title", None),
+    ("overlay", "menu_language", "cfg_menu_language", "menus", None),
+    ("service", "input_language", "cfg_input_language", "language", "auto"),
+    ("service", "output_language", "cfg_output_language", "language", "portuguese"),
+    ("sec_overlay", None, None, "title", None),
+    ("overlay", "opacity", "cfg_opacity", "scale", (0.2, 1.0, 0.05)),
+    ("overlay", "font_size", "cfg_font_size", "scale", (10, 28, 1)),
+    ("overlay", "lines", "cfg_lines", "scale", (1, 8, 1)),
+    ("overlay", "hide_after", "cfg_hide_after", "scale", (3, 30, 1)),
+    ("overlay", "new_line_flash", "cfg_new_line_flash", "scale", (0, 2, 0.1)),
+    ("overlay", "show_original", "cfg_show_original", "yesno", None),
+    ("overlay", "hide_output_language", "cfg_hide_output_language", "yesno", None),
+    ("overlay", "only_with_game", "cfg_only_with_game", "yesno", None),
+    ("overlay", "always_show", "cfg_always_show", "yesno", None),
+    ("sec_hotkeys", None, None, "title", None),
+    ("overlay", "hotkey_toggle", "cfg_hotkey_toggle", "text", None),
+    ("overlay", "hotkey_lock_move", "cfg_hotkey_lock_move", "text", None),
+    ("overlay", "hotkey_clear", "cfg_hotkey_clear", "text", None),
+    ("sec_detection", None, None, "title", None),
+    ("audio", "min_voice_pitch", "cfg_min_voice_pitch", "scale", (0.3, 0.8, 0.05)),
+    ("audio", "above_background", "cfg_above_background", "scale", (1.0, 4.0, 0.1)),
+    ("audio", "min_volume", "cfg_min_volume", "scale", (50, 1500, 50)),
+    ("audio", "device", "cfg_device", "text", None),
+    ("service", "allowed_languages", "cfg_allowed_languages", "text", None),
+    ("service", "ignore_words", "cfg_ignore_words", "text", None),
 ]
 
 
@@ -93,7 +96,7 @@ class SettingsWindow:
         self.vars = {}
 
         self.window = tk.Toplevel(root)
-        self.window.title(f"Reforger Voice Translator v{VERSION} - Settings")
+        self.window.title(f"{t('app')} v{VERSION} - {t('set_title')}")
         self.window.configure(bg="#1e1e1e", padx=12, pady=10)
         self.window.resizable(False, False)
         self.window.attributes("-topmost", True)
@@ -101,13 +104,13 @@ class SettingsWindow:
         row = 0
         for section, key, label, kind, extra in FIELDS:
             if kind == "title":
-                tk.Label(self.window, text=section, bg="#1e1e1e", fg="#ffd866",
+                tk.Label(self.window, text=t(section), bg="#1e1e1e", fg="#ffd866",
                          font=("Segoe UI", 11, "bold")).grid(row=row, column=0, columnspan=2,
                                                              sticky="w", pady=(10, 2))
                 row += 1
                 continue
             current = self.values.get((section, key), "")
-            tk.Label(self.window, text=label, bg="#1e1e1e", fg="#dddddd",
+            tk.Label(self.window, text=t(label), bg="#1e1e1e", fg="#dddddd",
                      font=("Segoe UI", 9)).grid(row=row, column=0, sticky="w", padx=(0, 10))
             if kind == "scale":
                 low, high, step = extra
@@ -121,11 +124,19 @@ class SettingsWindow:
                          highlightthickness=0, troughcolor="#333333").grid(row=row, column=1, sticky="w")
             elif kind == "language":
                 # Drop-down list. The input has "Auto"; the output does not.
-                options = ([("auto", AUTO[0])] if extra == "auto" else []) + \
+                options = ([("auto", t("auto_detect"))] if extra == "auto" else []) + \
                           [(k, v[0]) for k, v in LANGUAGES.items()]
                 current_key = find_language(current, default=extra)
                 names = [n for _, n in options]
                 var = tk.StringVar(value=dict(options).get(current_key, names[0]))
+                ttk.Combobox(self.window, textvariable=var, values=names, state="readonly",
+                             width=31).grid(row=row, column=1, sticky="w", pady=1)
+                extra = {n: k for k, n in options}
+            elif kind == "menus":
+                # Menu language: each language is written in itself.
+                options = [(ui_text.config_name(c), name) for c, name in ui_text.LANGUAGES.items()]
+                names = [n for _, n in options]
+                var = tk.StringVar(value=ui_text.LANGUAGES[ui_text.code(current)])
                 ttk.Combobox(self.window, textvariable=var, values=names, state="readonly",
                              width=31).grid(row=row, column=1, sticky="w", pady=1)
                 extra = {n: k for k, n in options}
@@ -140,12 +151,12 @@ class SettingsWindow:
             row += 1
 
         # Small bars: how much of the Groq free limit was used today
-        tk.Label(self.window, text="Free plan usage today (Groq)", bg="#1e1e1e", fg="#ffd866",
+        tk.Label(self.window, text=t("usage_title"), bg="#1e1e1e", fg="#ffd866",
                  font=("Segoe UI", 11, "bold")).grid(row=row, column=0, columnspan=2,
                                                      sticky="w", pady=(10, 2))
         row += 1
         self.bars = {}
-        for kind, label in (("transcription", "Voice (transcription)"), ("translation", "Translation")):
+        for kind, label in (("transcription", t("usage_voice")), ("translation", t("usage_translation"))):
             tk.Label(self.window, text=label, bg="#1e1e1e", fg="#dddddd",
                      font=("Segoe UI", 9)).grid(row=row, column=0, sticky="w")
             frame = tk.Frame(self.window, bg="#1e1e1e")
@@ -160,9 +171,9 @@ class SettingsWindow:
 
         buttons = tk.Frame(self.window, bg="#1e1e1e")
         buttons.grid(row=row, column=0, columnspan=2, pady=(14, 0))
-        tk.Button(buttons, text="Save and restart", width=18, command=self.save).pack(side="left", padx=4)
-        tk.Button(buttons, text="Cancel", width=10, command=self.window.destroy).pack(side="left", padx=4)
-        tk.Label(self.window, text=f"Version {VERSION}   |   Places, vehicles and weapons: edit vocabulary.txt",
+        tk.Button(buttons, text=t("btn_save"), width=22, command=self.save).pack(side="left", padx=4)
+        tk.Button(buttons, text=t("btn_cancel"), width=12, command=self.window.destroy).pack(side="left", padx=4)
+        tk.Label(self.window, text=t("set_footer", v=VERSION, file="vocabulary.txt"),
                  bg="#1e1e1e", fg="#888888", font=("Segoe UI", 8)).grid(row=row + 1, column=0,
                                                                          columnspan=2, pady=(6, 0))
 
@@ -175,10 +186,10 @@ class SettingsWindow:
                 rest, lim = quota[kind]
                 used = max(0, lim - rest)
                 bar["value"] = 100 * used / lim
-                text.configure(text=f"{used} of {lim} requests")
+                text.configure(text=t("usage_count", u=used, l=lim))
             else:
                 bar["value"] = 0
-                text.configure(text="no data yet")
+                text.configure(text=t("usage_none"))
         self.window.after(5000, self.update_bars)
 
     def save(self):
@@ -190,8 +201,8 @@ class SettingsWindow:
                 new[(section, key)] = str(int(round(v))) if float(step).is_integer() else f"{v:.2f}"
             elif kind == "yesno":
                 new[(section, key)] = "yes" if var.get() else "no"
-            elif kind == "language":
-                new[(section, key)] = extra.get(var.get(), "auto")
+            elif kind in ("language", "menus"):
+                new[(section, key)] = extra.get(var.get(), "auto" if kind == "language" else "english")
             else:
                 new[(section, key)] = var.get().strip()
         save_values(new)

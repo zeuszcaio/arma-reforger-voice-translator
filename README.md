@@ -1,5 +1,9 @@
 # Arma Reforger Voice Translator
 
+![Current version](https://img.shields.io/badge/version-v1.02-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
+
+**Current version: v1.02**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+
 A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, figures out the language of whoever is speaking, translates it into your language (**Brazilian Portuguese by default**, 20+ languages available), and shows the result as a translucent subtitle overlay on top of the game.
 
 > **Anti-cheat safe by design.** The program never touches the game. It doesn't inject code or read game memory or files. It only listens to the PC's audio output, like a screen recorder does, and draws its own window on top. The only thing it reads about the game is the Windows process list, to know when the game is running.
@@ -39,6 +43,7 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
   | `Ctrl+F9` | Unlock to move or resize the overlay (drag it, use the ◢ corner), or lock it (click-through). |
   | `Ctrl+F10` | Clear the overlay. |
 - Runs without a console window. A **system tray icon** offers Show window, Toggle overlay, Settings, Technical info and Quit. **Technical info** opens a black console window with live diagnostics: connection, which sound output is captured, detected phrases, Groq timing and errors. It shows language and word counts, never what was said, and closing it doesn't close the translator.
+- **Menus in 12 languages**: English, Português (Brasil), Español, Русский, Deutsch, Français, Polski, Čeština, Українська, 简体中文, Italiano and Türkçe. Pick one in Settings ("Menu language"). Texts live in `ui_text.py`, so fixing or adding a translation is easy.
 - **Settings window** (from the tray icon) for the **input language** (Auto or a fixed one) and **output language**, opacity, font size, number of lines, display time, hotkeys and noise-rejection strength. It also has bars showing how much of today's **free Groq quota** has been used.
 - If the program crashes or a library is missing, a **cmd window opens by itself** showing the error and the log.
 - On-overlay warnings: orange when the free quota is running low, red for errors, and a persistent "NO INTERNET CONNECTION" banner until the connection comes back.
@@ -76,6 +81,7 @@ All options are in `config.ini`, with comments explaining each one. Most of them
 
 | Section | Key | Meaning |
 |---|---|---|
+| `overlay` | `menu_language` | Language of the menus, Settings and warnings (default `english`) |
 | `service` | `input_language` | Language of the speakers: `auto` (default) or e.g. `english`, `russian` |
 | `service` | `output_language` | Subtitle language (default `portuguese`) |
 | `service` | `transcription_model`, `translation_model` | Groq model IDs |
@@ -106,6 +112,7 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 | `overlay.py` | Overlay window, global hotkeys, game process watcher |
 | `tray.py` | System tray icon, using pure `ctypes` with no extra dependencies |
 | `settings.py` | Settings window |
+| `ui_text.py` | All menu/Settings/warning texts in 12 languages |
 | `config.ini` | Settings |
 | `vocabulary.txt` | Game vocabulary. Format: `term` or `term = fixed translation` (Portuguese). |
 | `groq_key.example.txt` | Template for your key file (`groq_key.txt`, never committed) |

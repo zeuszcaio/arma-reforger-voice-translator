@@ -22,6 +22,8 @@ import time
 import tkinter as tk
 from ctypes import wintypes
 
+from ui_text import t
+
 user32 = ctypes.windll.user32
 
 GWL_EXSTYLE = -20
@@ -64,7 +66,7 @@ def parse_hotkey(text):
         elif len(part) == 1 and part.isalnum():
             vk = ord(part.upper())
     if vk is None:
-        raise ValueError(f"invalid hotkey: {text}")
+        raise ValueError(t("hotkey_invalid", k=text))
     return mods | MOD_NOREPEAT, vk
 
 
@@ -85,7 +87,7 @@ class Hotkeys(threading.Thread):
                     names[i] = name
                     print(f"[hotkey] {text} ready ({name})")
                 else:
-                    self.screen_queue.put(("status", f"Hotkey {text} is already used by another program."))
+                    self.screen_queue.put(("status", t("hotkey_in_use", k=text)))
             except ValueError as e:
                 self.screen_queue.put(("status", str(e)))
         msg = wintypes.MSG()
@@ -180,8 +182,7 @@ class Overlay:
 
         self.window.geometry(self.read_position(root))
 
-        self.banner = tk.Label(self.window, text="MOVE MODE: drag it. The bottom corner resizes. "
-                                                 "Press the move hotkey again to lock.",
+        self.banner = tk.Label(self.window, text=t("move_banner"),
                                bg="#ffd866", fg="#000000", font=("Segoe UI", 9), anchor="w")
         self.text = tk.Text(self.window, wrap="word", bg="#000000", fg="#ffffff", bd=0,
                             highlightthickness=0, font=("Segoe UI", size, "bold"),
@@ -207,7 +208,7 @@ class Overlay:
         self.error = tk.Label(self.window, text="", bg="#000000", fg="#ff5555",
                               font=("Segoe UI", 9, "bold"), anchor="w")
         self._error_id = None
-        self.offline = tk.Label(self.window, text="⚠ NO INTERNET CONNECTION", bg="#5a0000",
+        self.offline = tk.Label(self.window, text=t("no_internet"), bg="#5a0000",
                                 fg="#ffffff", font=("Segoe UI", 10, "bold"))
 
         self.grip = tk.Label(self.window, text="◢", bg="#000000", fg="#ffd866",

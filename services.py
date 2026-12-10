@@ -14,8 +14,10 @@ import time
 
 import requests
 
+from ui_text import t
+
 # Program version (each update adds 0.01). Also the GitHub Release number.
-VERSION = "1.01"
+VERSION = "1.02"
 
 
 CONNECTION_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
@@ -125,32 +127,32 @@ class Vocabulary:
 VOCAB = Vocabulary()
 
 # Languages shown in Settings.
-# key in config.ini: (name on screen, Whisper code, name Whisper returns,
+# key in config.ini: (name on screen, written in that language, Whisper code, name Whisper returns,
 #                     name used in the translation request, Google Translate code)
 LANGUAGES = {
-    "portuguese": ("Portuguese (Brazil)", "pt", "portuguese", "Brazilian Portuguese", "pt"),
+    "portuguese": ("Português (Brasil)", "pt", "portuguese", "Brazilian Portuguese", "pt"),
     "english":    ("English", "en", "english", "English", "en"),
-    "spanish":    ("Spanish", "es", "spanish", "Spanish", "es"),
-    "russian":    ("Russian", "ru", "russian", "Russian", "ru"),
-    "german":     ("German", "de", "german", "German", "de"),
-    "french":     ("French", "fr", "french", "French", "fr"),
-    "italian":    ("Italian", "it", "italian", "Italian", "it"),
-    "polish":     ("Polish", "pl", "polish", "Polish", "pl"),
-    "czech":      ("Czech", "cs", "czech", "Czech", "cs"),
-    "ukrainian":  ("Ukrainian", "uk", "ukrainian", "Ukrainian", "uk"),
-    "turkish":    ("Turkish", "tr", "turkish", "Turkish", "tr"),
-    "dutch":      ("Dutch", "nl", "dutch", "Dutch", "nl"),
-    "swedish":    ("Swedish", "sv", "swedish", "Swedish", "sv"),
-    "finnish":    ("Finnish", "fi", "finnish", "Finnish", "fi"),
-    "romanian":   ("Romanian", "ro", "romanian", "Romanian", "ro"),
-    "hungarian":  ("Hungarian", "hu", "hungarian", "Hungarian", "hu"),
-    "greek":      ("Greek", "el", "greek", "Greek", "el"),
-    "arabic":     ("Arabic", "ar", "arabic", "Arabic", "ar"),
-    "chinese":    ("Chinese", "zh", "chinese", "Simplified Chinese", "zh-CN"),
-    "japanese":   ("Japanese", "ja", "japanese", "Japanese", "ja"),
-    "korean":     ("Korean", "ko", "korean", "Korean", "ko"),
+    "spanish":    ("Español", "es", "spanish", "Spanish", "es"),
+    "russian":    ("Русский", "ru", "russian", "Russian", "ru"),
+    "german":     ("Deutsch", "de", "german", "German", "de"),
+    "french":     ("Français", "fr", "french", "French", "fr"),
+    "italian":    ("Italiano", "it", "italian", "Italian", "it"),
+    "polish":     ("Polski", "pl", "polish", "Polish", "pl"),
+    "czech":      ("Čeština", "cs", "czech", "Czech", "cs"),
+    "ukrainian":  ("Українська", "uk", "ukrainian", "Ukrainian", "uk"),
+    "turkish":    ("Türkçe", "tr", "turkish", "Turkish", "tr"),
+    "dutch":      ("Nederlands", "nl", "dutch", "Dutch", "nl"),
+    "swedish":    ("Svenska", "sv", "swedish", "Swedish", "sv"),
+    "finnish":    ("Suomi", "fi", "finnish", "Finnish", "fi"),
+    "romanian":   ("Română", "ro", "romanian", "Romanian", "ro"),
+    "hungarian":  ("Magyar", "hu", "hungarian", "Hungarian", "hu"),
+    "greek":      ("Ελληνικά", "el", "greek", "Greek", "el"),
+    "arabic":     ("العربية", "ar", "arabic", "Arabic", "ar"),
+    "chinese":    ("中文", "zh", "chinese", "Simplified Chinese", "zh-CN"),
+    "japanese":   ("日本語", "ja", "japanese", "Japanese", "ja"),
+    "korean":     ("한국어", "ko", "korean", "Korean", "ko"),
 }
-AUTO = ("Auto (detect)", "", "", "", "auto")
+AUTO = ("Auto", "", "", "", "auto")
 
 
 def find_language(value, default="portuguese"):
@@ -325,15 +327,15 @@ class Service:
         Empty = all good."""
         now = time.time()
         if now < self.limit_until:
-            return f"⛔ Groq limit reached, back in {self.limit_until - now:.0f}s"
+            return t("limit_reached", s=f"{self.limit_until - now:.0f}")
         warnings = []
         rest, lim = self.quota.get("transcription", (1, 1))
         if rest / lim < alert:
-            warnings.append(f"⚠ Groq voice: {rest} of {lim} requests today")
+            warnings.append(t("limit_voice", r=rest, l=lim))
         if now < self.groq_paused_until:
-            warnings.append("⚠ Translating with Google (Groq at limit)")
+            warnings.append(t("limit_google"))
         else:
             rest, lim = self.quota.get("translation", (1, 1))
             if rest / lim < alert:
-                warnings.append(f"⚠ Groq translation: {rest} of {lim} today")
+                warnings.append(t("limit_translation", r=rest, l=lim))
         return "  ".join(warnings)

@@ -66,9 +66,12 @@ user32.DestroyWindow.argtypes = [wintypes.HWND]
 shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
-OPTIONS = [(1, "Show window", "show"), (2, "Turn overlay on/off (Ctrl+F8)", "toggle"),
-           (4, "Settings...", "settings"), (5, "Technical info window (log)", "log"),
-           (None, None, None), (3, "Quit translator", "quit")]
+from ui_text import t
+
+# (code, text key in ui_text.py, action). The text is translated when the menu opens.
+OPTIONS = [(1, "tray_show", "show"), (2, "tray_toggle", "toggle"),
+           (4, "tray_settings", "settings"), (5, "tray_log", "log"),
+           (None, None, None), (3, "tray_quit", "quit")]
 
 
 class Tray(threading.Thread):
@@ -97,11 +100,11 @@ class Tray(threading.Thread):
 
     def _menu(self, hwnd):
         menu = user32.CreatePopupMenu()
-        for code, text, _ in OPTIONS:
+        for code, text, action in OPTIONS:
             if code is None:
                 user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
             else:
-                user32.AppendMenuW(menu, MF_STRING, code, text)
+                user32.AppendMenuW(menu, MF_STRING, code, t(text) + (" (Ctrl+F8)" if action == "toggle" else ""))
         pos = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(pos))
         user32.SetForegroundWindow(hwnd)     # needed so the menu closes when clicking outside
