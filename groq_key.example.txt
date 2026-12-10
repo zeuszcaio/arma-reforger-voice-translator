@@ -1,0 +1,2 @@
+# Paste your Groq key on the line below (it starts with gsk_) and save the file.
+# Never share this key with anyone.

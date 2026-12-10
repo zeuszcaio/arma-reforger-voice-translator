@@ -1,0 +1,447 @@
+# ARMA REFORGER VOCABULARY  (updated 2026-12-10)
+# The program uses this list to:
+#  1) help speech recognition get these names right;
+#  2) fix similar-sounding PLACE names (e.g. "Montiniac" -> "Montignac");
+#  3) tell the translator NOT to translate proper names, and to use the fixed translations;
+#  4) paint game names green on the overlay.
+#
+# One term per line. Fixed translation:  english term = Brazilian Portuguese translation
+# (the fixed translations are only used when the output language is Portuguese;
+#  you can replace them with your own language.)
+# Lines starting with # are comments. [CATEGORY] organizes the list.
+# Categories marked "NOT CONFIRMED" came from unofficial sources or older games in the
+# series; they may not exist in Reforger (they do no harm if they don't).
+#
+# Sources: Wikipedia (Arma Reforger), official update notes 1.4/1.5/1.6
+# (reforger.armaplatform.com/news), IMFDB, NamuWiki, XGamingServer guides,
+# Armed Assault Wiki (Fandom), XGamingServer interactive map.
+
+[PLACES - EVERON]
+Everon
+Saint Philippe
+St. Philippe
+Saint Pierre
+Montignac
+Levie
+Morton
+Lamentin
+Chotain
+Entre-Deux
+Provins
+Durras
+Gravette
+Regina
+Meaux
+Figari
+Tyrone
+Camurac
+Villeneuve
+Northern Everon
+Military Hospital = hospital militar
+Powerplant = usina
+Airport = aeroporto
+Coastal Base = base costeira
+Coastal Base Lamentin
+Coastal Base Morton
+Military Base = base militar
+
+[PLACES - EVERON (NOT CONFIRMED IN REFORGER)]
+Le Moule
+Vernon
+Laruns
+Orion Base
+Saint Phillipe
+
+[PLACES - ARLAND]
+Arland
+Arleville
+Beauregard
+Arland Farm
+Airport Base
+Military Training Base = base de treinamento militar
+Moss Hill
+Signal Hill
+Pier = pier
+
+[PLACES - KOLGUYEV (1.6 map; community map names)]
+Kolguyev
+Kolgujev
+Coal Harbor
+Villa
+Pyritka
+Zenith Mine
+Sawmill = serraria
+Hamertin Chapel
+Greenhill Barracks
+Mineraly
+Nadezhda Mine
+Goluboy Glaz
+Devils Rift
+Mussel Cove
+Harbour Kitchen
+Sulphur Lake
+Pennsylvania
+BARS
+Islands Garrison
+Guba's Residence
+
+[FACTIONS AND UNITS]
+US
+US Army = Exercito dos EUA
+USSR
+Soviet Army = Exercito Sovietico
+Soviets = sovieticos
+FIA
+HQ Battalion
+Partisans = guerrilheiros
+Spetsnaz
+Rangers
+
+[GAME MODES AND SYSTEMS]
+Conflict
+HQ Commander
+HQC
+Headquarters Commander
+Combat Ops
+Game Master
+GM
+Operation Omega
+Air Support
+Elimination
+Boot Camp
+Training = treinamento
+VON
+QRF
+Group Rally Point
+Command Post = posto de comando
+Logistics Command Post = posto de comando logistico
+Patrol Base = base de patrulha
+Repair Station = estacao de reparo
+Arsenal
+Arsenal Box
+Arsenal truck = caminhao de arsenal
+Ammo truck = caminhao de municao
+Repair truck = caminhao de reparo
+Fuel truck = caminhao de combustivel
+Command truck = caminhao de comando
+supply truck = caminhao de suprimentos
+supplies = suprimentos
+supply = suprimento
+vehicle depot = deposito de veiculos
+relay = retransmissor
+radio relay = retransmissor de radio
+HQ tent = barraca do QG
+HQ
+FOB
+MOB
+spawn point = ponto de spawn
+exfil = extracao
+infil = infiltracao
+
+[RANKS]
+Private = soldado
+Private First Class = soldado de primeira classe
+Corporal = cabo
+Sergeant = sargento
+Staff Sergeant = sargento
+Lieutenant = tenente
+Captain = capitao
+Major = major
+Colonel = coronel
+
+[ROLES]
+squad leader = lider de esquadra
+group leader = lider do grupo
+team leader = lider da equipe
+squad = esquadra
+fireteam = equipe de tiro
+platoon = pelotao
+medic = medico
+radio operator = operador de radio
+RTO = operador de radio
+automatic rifleman = fuzileiro automatico
+grenadier = granadeiro
+marksman = atirador designado
+sniper = atirador de elite
+anti-tank = anticarro
+machine gunner = metralhador
+gunner = atirador
+driver = motorista
+pilot = piloto
+commander = comandante
+crew = tripulacao
+
+[VEHICLES - US]
+M151A2
+MUTT
+M998
+Humvee
+HMMWV
+M1025
+M923
+M923A1
+M934A1
+LAV-25
+LAV
+UH-1H
+UH-1
+Huey
+Iroquois
+
+[VEHICLES - SOVIET / FIA / CIVILIAN]
+UAZ
+UAZ-469
+UAZ-452
+Ural
+Ural-4320
+BTR
+BTR-70
+BRDM
+BRDM-2
+Mi-8
+Mi-8MT
+Hip
+S105
+S1203
+
+[VEHICLES (NOT CONFIRMED)]
+GAZ-66
+M113
+
+[WEAPONS - US]
+M16
+M16A2
+M16 Carbine
+M203
+M21
+M21 SWS
+M249
+SAW
+M60
+M60D
+M72
+M72A3
+LAW
+M9
+Beretta
+M1911
+M1911A1
+M240
+M242
+Bushmaster
+M2
+M2HB
+Browning
+M67
+M18
+AN/M8
+M14
+M15
+M252
+
+[WEAPONS - SOVIET]
+AK
+AK-74
+AK-74N
+AKS-74U
+AKS-74UN
+GP-25
+RPK
+RPK-74
+SVD
+Dragunov
+PKM
+PKMN
+PKT
+PKTM
+KPVT
+NSV
+Utes
+RPG
+RPG-7
+RPG-7V1
+RPG-22
+PG-7V
+PG-7VM
+PG-7VR
+Makarov
+PM
+RGD-5
+RDG-2
+TM-62
+TM-62M
+PMN-4
+2B14
+Podnos
+2B9
+Vasilek
+
+[WEAPONS - FIA]
+Sa 58
+Sa-58P
+Sa 58V
+vz. 58
+UK vz. 59
+UK-59L
+RPG-75
+
+[WEAPONS (NOT CONFIRMED)]
+M47 Dragon
+Dragon
+Mk 19
+Claymore
+MON-50
+DShK
+AKM
+
+[EQUIPMENT]
+AN/PRC-68
+AN/PRC-77
+R-148
+R-107
+R-107M
+radio backpack = mochila de radio
+ALICE
+M1 helmet = capacete M1
+SSh-68
+6B2
+PSO-1
+PGO-7
+ART II
+Aimpoint
+binoculars = binoculos
+binocular = binoculo
+compass = bussola
+map = mapa
+watch = relogio
+flashlight = lanterna
+shovel = pa
+entrenching tool = pa de trincheira
+wrench = chave inglesa
+canteen = cantil
+flare = sinalizador
+flares = sinalizadores
+smoke = fumaca
+smoke grenade = granada de fumaca
+sandbags = sacos de areia
+barbed wire = arame farpado
+mine = mina
+AP mine = mina antipessoal
+AT mine = mina anticarro
+rocket pods = casulos de foguetes
+TTSKO
+Tiger Stripe
+
+[MEDICAL]
+bandage = bandagem
+field dressing = curativo
+tourniquet = torniquete
+saline = soro
+saline bag = bolsa de soro
+morphine = morfina
+morphine injector = injecao de morfina
+epinephrine = adrenalina
+bleeding = sangrando
+unconscious = inconsciente
+revive = reanimar
+
+[RADIO AND TACTICS]
+contact = contato
+man down = homem abatido
+roger = entendido
+roger that = entendido
+copy = copiado
+solid copy = copiado
+good copy = copiado
+wilco = entendido, vou cumprir
+over = cambio
+out = desligo
+say again = repita
+standby = aguarde
+wait one = aguarde
+go ahead = prossiga
+affirmative = afirmativo
+negative = negativo
+lima charlie = alto e claro
+loud and clear = alto e claro
+how copy = como recebe
+sitrep = relatorio de situacao
+ETA = tempo estimado de chegada
+RTB = retornar a base
+AO = area de operacao
+LZ = zona de pouso
+PZ = zona de embarque
+OP = posto de observacao
+CP = posto de comando
+KIA = morto em combate
+WIA = ferido em combate
+MIA = desaparecido
+casevac = evacuacao de feridos
+medevac = evacuacao medica
+grid = coordenada
+bearing = direcao
+azimuth = azimute
+heading = rumo
+clicks = quilometros
+klicks = quilometros
+mikes = minutos
+danger close = perigo proximo
+fire mission = missao de tiro
+splash = impacto
+shot out = disparo
+adjust fire = ajustar tiro
+push = avancar
+push up = avancem
+fall back = recuar
+hold = segurar posicao
+hold position = mantenham posicao
+on me = comigo
+stack up = em fila
+breach = invadir
+clear = limpo
+moving = movendo
+set = em posicao
+cover me = me cobre
+covering = cobrindo
+reloading = recarregando
+frag out = granada
+suppress = suprimir
+suppressing fire = fogo de supressao
+flank = flanquear
+overwatch = cobertura
+CAS = apoio aereo aproximado
+mortar = morteiro
+tango = inimigo
+hostile = inimigo
+friendly = aliado
+friendlies = aliados
+blue on blue = fogo amigo
+friendly fire = fogo amigo
+Oscar Mike = em movimento
+
+[PHONETIC ALPHABET (do not translate)]
+Alpha
+Bravo
+Charlie
+Delta
+Echo
+Foxtrot
+Golf
+Hotel
+India
+Juliet
+Kilo
+Lima
+Mike
+November
+Oscar
+Papa
+Quebec
+Romeo
+Sierra
+Uniform
+Victor
+Whiskey
+X-ray
+Yankee
+Zulu

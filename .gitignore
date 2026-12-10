@@ -1,0 +1,5 @@
+groq_key.txt
+log.txt
+overlay_position.json
+__pycache__/
+*.pyc

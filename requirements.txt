@@ -1,0 +1,4 @@
+PyAudioWPatch
+numpy
+requests
+deep-translator
