@@ -649,6 +649,7 @@ class Window:
         self.connected = None
         self.last_warning = ""
         self.settings_window = None
+        self.check_window = None
         self.lines = {}    # id -> (time, final, language, original, translation)
 
         root.title(f"{t('app')} v{services.VERSION}")
@@ -683,6 +684,18 @@ class Window:
             return
         self.settings_window = settings.SettingsWindow(
             self.root, self.restart, lambda: dict(self.service.quota) if self.service else {})
+
+    def open_check(self):
+        import checkup
+        if self.check_window and self.check_window.window.winfo_exists():
+            self.check_window.window.lift()
+            return
+        self.check_window = checkup.CheckWindow(self.root, read_config(), on_key_saved=self.key_saved)
+
+    def key_saved(self, key):
+        """A new key was pasted in the installation check: use it right away."""
+        if self.service:
+            self.service.session.headers["Authorization"] = f"Bearer {key}"
 
     def restart(self):
         """Opens the translator again (with the new settings) and closes this one."""
@@ -784,6 +797,8 @@ class Window:
                         self.open_settings()
                     elif item[1] == "log":
                         open_log()
+                    elif item[1] == "check":
+                        self.open_check()
                     else:
                         self.hotkey(item[1])
                 elif item[0] == "connection":
@@ -836,10 +851,21 @@ def main():
     cfg = read_config()
     print("Settings loaded.")
     key = read_key(cfg)
-    if not key:
-        print("Service key not found.")
-        show_error(t("err_no_key", file=cfg.get("service", "key_file", fallback="groq_key.txt")))
-        sys.exit(1)
+    first_run = not is_yes(cfg["overlay"].get("setup_check_done", "no"))
+    if not key or first_run:
+        # Installation check: first run, or the key is missing (it has a box to paste the key).
+        import checkup
+        print("Opening the installation check" + (" (first run)." if first_run else " (no key)."))
+        key = checkup.run_blocking(cfg)
+        if first_run:
+            try:
+                import settings
+                settings.save_values({("overlay", "setup_check_done"): "yes"})
+            except Exception as e:
+                print("Could not save setup_check_done:", e)
+        if not key:
+            print("Service key not found. Closing.")
+            sys.exit(0)
 
     if webrtcvad is None:
         print("Using the simple speech detector (volume + voice band + pitch).")

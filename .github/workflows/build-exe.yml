@@ -31,7 +31,7 @@ jobs:
           pyinstaller --noconfirm --onefile --windowed
           --name ReforgerVoiceTranslator
           --hidden-import overlay --hidden-import tray --hidden-import settings
-          --hidden-import ui_text --hidden-import deep_translator
+          --hidden-import ui_text --hidden-import checkup --hidden-import deep_translator
           translator.py
 
       - name: Package the zip

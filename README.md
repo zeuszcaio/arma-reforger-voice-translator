@@ -1,8 +1,8 @@
 # Arma Reforger Voice Translator
 
-![Current version](https://img.shields.io/badge/version-v1.03-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
+![Current version](https://img.shields.io/badge/version-v1.04-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 
-**Current version: v1.03**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+**Current version: v1.04**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, figures out the language of whoever is speaking, translates it into your language (**Brazilian Portuguese by default**, 20+ languages available), and shows the result as a translucent subtitle overlay on top of the game.
 
@@ -42,9 +42,10 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
   | `Ctrl+F8` | Turn the overlay on or off. When off, it also stops listening, so no API quota is used. A small red dot marks that it is off. |
   | `Ctrl+F9` | Unlock to move or resize the overlay (drag it, use the ◢ corner), or lock it (click-through). |
   | `Ctrl+F10` | Clear the overlay. |
-- Runs without a console window. A **system tray icon** offers Show window, Toggle overlay, Settings, Technical info and Quit. **Technical info** opens a black console window with live diagnostics: connection, which sound output is captured, detected phrases, Groq timing and errors. It shows language and word counts, never what was said, and closing it doesn't close the translator.
+- Runs without a console window. A **system tray icon** offers Show window, Toggle overlay, Settings, Technical info, Check installation and Quit. **Technical info** opens a black console window with live diagnostics: connection, which sound output is captured, detected phrases, Groq timing and errors. It shows language and word counts, never what was said, and closing it doesn't close the translator.
 - **Menus in 12 languages**: English, Português (Brasil), Español, Русский, Deutsch, Français, Polski, Čeština, Українська, 简体中文, Italiano and Türkçe. Pick one in Settings ("Menu language"). Texts live in `ui_text.py`, so fixing or adding a translation is easy.
 - **Settings window** (from the tray icon) for the **input language** (Auto or a fixed one) and **output language**, opacity, font size, number of lines, display time, hotkeys and noise-rejection strength. It also has bars showing how much of today's **free Groq quota** has been used.
+- **Installation check**: on the first run (and whenever the Groq key is missing) a window checks Windows 10/11 64-bit, the Visual C++ Redistributable, the internet and Groq connection, whether the key is valid, which sound output will be captured (with a warning for virtual audio such as Voicemeeter or VB-CABLE) and write permission in the folder. It explains every problem in simple words in the menu language, has a box to paste the key and a button to create one, and reminds you about borderless window mode and SmartScreen. Open it again any time from the tray icon (**Check installation...**).
 - If the program crashes or a library is missing, a **cmd window opens by itself** showing the error and the log.
 - On-overlay warnings: orange when the free quota is running low, red for errors, and a persistent "NO INTERNET CONNECTION" banner until the connection comes back.
 - Can hide sentences that are already in the output language (e.g. people who speak your language).
@@ -66,8 +67,8 @@ No Python needed.
 
 1. Open the **Releases** page of this repository and download `ReforgerVoiceTranslator-vX.XX-windows.zip` from the latest release.
 2. Extract the zip to a folder of your own (for example `Documents\ReforgerVoiceTranslator`). Keep `config.ini`, `vocabulary.txt` and `groq_key.example.txt` next to the `.exe`.
-3. Run `ReforgerVoiceTranslator.exe` once. It creates `groq_key.txt`. Open that file, paste your Groq key on the last line and save it.
-4. Run the `.exe` again. The icon shows up next to the clock.
+3. Run `ReforgerVoiceTranslator.exe`. The **installation check** opens: click **Get a free key**, create a key on the Groq site, then paste it in the box and click **Save**. Fix anything shown in red.
+4. Click **Close**. The icon shows up next to the clock.
 
 **Windows SmartScreen or your antivirus may warn about the .exe.** That is normal for small programs that are not code-signed. On the blue SmartScreen window, click **More info → Run anyway**. If you prefer, you can run from the source code instead (below), which does the same thing.
 
@@ -78,7 +79,7 @@ The `.exe` is built automatically by GitHub Actions (`.github/workflows/build-ex
 1. Install Python from <https://www.python.org/downloads/windows/> and tick **"Add python.exe to PATH"**.
 2. Download or clone this repository.
 3. Double-click **`install.bat`**. It installs `PyAudioWPatch`, `numpy`, `requests` and `deep-translator`, then tries `webrtcvad-wheels`, which is optional.
-4. Create a Groq API key (**API Keys → Create API Key**). Open `groq_key.txt` and paste the key on the last line. If the file doesn't exist yet, run the program once and it creates the file from `groq_key.example.txt`.
+4. Create a Groq API key (**API Keys → Create API Key**). The installation check that opens on the first run has a box to paste it. You can also open `groq_key.txt` and paste the key on the last line (the program creates the file from `groq_key.example.txt` if it is missing).
    - Optional but recommended: in the Groq console, go to **Settings → Data Controls** and turn on **Zero Data Retention**.
 5. Double-click **`Start Translator.bat`**. The tray icon appears next to the clock.
 
@@ -125,6 +126,7 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 | `overlay.py` | Overlay window, global hotkeys, game process watcher |
 | `tray.py` | System tray icon, using pure `ctypes` with no extra dependencies |
 | `settings.py` | Settings window |
+| `checkup.py` | Installation check window (first run, missing key, tray menu) |
 | `ui_text.py` | All menu/Settings/warning texts in 12 languages |
 | `config.ini` | Settings |
 | `vocabulary.txt` | Game vocabulary. Format: `term` or `term = fixed translation` (Portuguese). |
@@ -138,6 +140,7 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 
 ## Troubleshooting
 
+- **Not sure what is wrong:** open **Check installation...** from the tray icon.
 - **Nothing appears:** check that the game audio goes to your default output device. `log.txt` lists the loopback devices. To pick one by name, set `device` in `config.ini`.
 - **Game noise turns into text:** raise `min_voice_pitch` (e.g. to `0.6`) or `above_background` (e.g. to `2.5`).
 - **Quiet or distant voices are missed:** lower `above_background` and `min_volume`.

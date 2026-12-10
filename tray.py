@@ -71,6 +71,7 @@ from ui_text import t
 # (code, text key in ui_text.py, action). The text is translated when the menu opens.
 OPTIONS = [(1, "tray_show", "show"), (2, "tray_toggle", "toggle"),
            (4, "tray_settings", "settings"), (5, "tray_log", "log"),
+           (6, "tray_check", "check"),
            (None, None, None), (3, "tray_quit", "quit")]
 
 

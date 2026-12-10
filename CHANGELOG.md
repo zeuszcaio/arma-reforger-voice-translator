@@ -2,6 +2,20 @@
 
 Each update adds 0.01 to the version. **Bold** items are big changes.
 
+## v1.04
+- **New installation check.** It opens by itself on the first run and whenever the Groq key is missing, and from the tray icon at any time (**Check installation...**). In simple words and in the menu language, it checks:
+  - Windows 10/11, 64-bit
+  - Visual C++ Redistributable (with a download button if it is missing)
+  - internet and connection to Groq
+  - whether the Groq key exists and is valid
+  - which sound output will be captured, with a warning for virtual audio (Voicemeeter, VB-CABLE...)
+  - write permission in the translator folder
+  - tips: borderless window mode in the game, and what to do if SmartScreen/antivirus blocks the `.exe`
+- **Paste the Groq key right in the window** (hidden while typing), with a button that opens the Groq page to create a free key. No need to edit `groq_key.txt` by hand anymore. A key pasted from the tray menu is used right away, without restarting.
+- A missing key no longer opens the error window: the installation check opens instead.
+- New `config.ini` option `setup_check_done` in `[overlay]` (set to `yes` after the first check).
+- The check texts are translated into all 12 menu languages.
+
 ## v1.03
 - **Windows .exe: no Python needed.** Download the zip from the Releases page, extract it and run `ReforgerVoiceTranslator.exe`.
 - **The .exe is built automatically by GitHub Actions when a Release is published** (and on demand from the Actions tab), and attached to the Release.
