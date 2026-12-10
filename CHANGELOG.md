@@ -2,6 +2,16 @@
 
 Each update adds 0.01 to the version. **Bold** items are big changes.
 
+## v1.05
+- **One installer, no more .bat files.** Download `ReforgerVoiceTranslator-Setup-v1.05.exe`, run it and it is done: no Python, no admin rights. It creates icons on the Desktop and in the Start menu, can open the translator at the end, and has an uninstaller (Windows Settings → Apps).
+- **The installer is in 11 languages, and the language you pick becomes the menu and subtitle language** the first time.
+- **Your settings, Groq key, vocabulary and log now live in `%APPDATA%\ReforgerVoiceTranslator`**, so updating or reinstalling keeps them. The program itself goes to `%LOCALAPPDATA%\Programs\ReforgerVoiceTranslator`. When uninstalling, it asks whether to delete your settings and key too.
+- Updating: just run the new installer. It closes the translator if it is open.
+- New tray option **Open my settings folder**.
+- `install.bat` and `Start Translator.bat` were removed. Developers run from the source with `pip install -r requirements.txt` and `python translator.py` (the README explains it).
+- The GitHub Actions workflow now builds the installer (PyInstaller + Inno Setup) instead of a zip.
+- The error window also shows where `log.txt` is.
+
 ## v1.04
 - **New installation check.** It opens by itself on the first run and whenever the Groq key is missing, and from the tray icon at any time (**Check installation...**). In simple words and in the menu language, it checks:
   - Windows 10/11, 64-bit

@@ -14,10 +14,9 @@ import ui_text
 from services import LANGUAGES, VERSION, find_language, is_yes
 from ui_text import t
 
-# Folder with config.ini, vocabulary.txt and the key. When running as the .exe,
-# that is the folder of the .exe (not the temporary folder PyInstaller unpacks to).
-FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
-FILE = os.path.join(FOLDER, "config.ini")
+# Your files (config.ini, key, vocabulary.txt, log.txt) live in paths.DATA_DIR:
+# %APPDATA%\ReforgerVoiceTranslator for the installed program. See paths.py.
+from paths import DATA_DIR as FOLDER, CONFIG_FILE as FILE
 
 # (section, key, label on screen [key in ui_text.py], type, extra)
 FIELDS = [

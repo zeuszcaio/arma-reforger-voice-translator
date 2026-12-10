@@ -12,9 +12,7 @@ import configparser
 import os
 import sys
 
-# Folder with config.ini, vocabulary.txt and the key. When running as the .exe,
-# that is the folder of the .exe (not the temporary folder PyInstaller unpacks to).
-FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+from paths import DATA_DIR as FOLDER    # folder with config.ini (see paths.py)
 SECTION, KEY, DEFAULT = "overlay", "menu_language", "en"
 CONFIG_NAMES = {"pt": "portuguese", "en": "english", "es": "spanish", "ru": "russian", "de": "german",
                 "fr": "french", "pl": "polish", "cs": "czech", "uk": "ukrainian", "zh": "chinese",
@@ -511,18 +509,18 @@ TEXTS = {
         "tr": "Çevirmeni kapat",
     },
     "err_missing_lib": {
-        "pt": "Falta instalar uma biblioteca: {e}\n\nRode o arquivo {bat} e depois abra o tradutor de novo.",
-        "en": "A library is missing: {e}\n\nRun {bat} and then open the translator again.",
-        "es": "Falta instalar una biblioteca: {e}\n\nEjecuta {bat} y luego abre el traductor otra vez.",
-        "ru": "Не установлена библиотека: {e}\n\nЗапустите {bat}, затем откройте переводчик снова.",
-        "de": "Eine Bibliothek fehlt: {e}\n\nStarte {bat} und öffne den Übersetzer danach erneut.",
-        "fr": "Une bibliothèque manque : {e}\n\nLancez {bat} puis rouvrez le traducteur.",
-        "pl": "Brakuje biblioteki: {e}\n\nUruchom {bat}, a potem ponownie otwórz tłumacza.",
-        "cs": "Chybí knihovna: {e}\n\nSpusťte {bat} a potom překladač otevřete znovu.",
-        "uk": "Не встановлено бібліотеку: {e}\n\nЗапустіть {bat}, потім знову відкрийте перекладач.",
-        "zh": "缺少一个库：{e}\n\n请运行 {bat}，然后重新打开翻译器。",
-        "it": "Manca una libreria: {e}\n\nEsegui {bat} e poi riapri il traduttore.",
-        "tr": "Bir kütüphane eksik: {e}\n\n{bat} dosyasını çalıştırın ve çevirmeni yeniden açın.",
+        "pt": "Falta uma biblioteca: {e}\n\nNa pasta do tradutor, rode: {bat}",
+        "en": "A library is missing: {e}\n\nIn the translator folder, run: {bat}",
+        "es": "Falta una biblioteca: {e}\n\nEn la carpeta del traductor, ejecuta: {bat}",
+        "ru": "Не хватает библиотеки: {e}\n\nВ папке переводчика выполните: {bat}",
+        "de": "Eine Bibliothek fehlt: {e}\n\nFühre im Übersetzer-Ordner aus: {bat}",
+        "fr": "Il manque une bibliothèque : {e}\n\nDans le dossier du traducteur, lancez : {bat}",
+        "pl": "Brakuje biblioteki: {e}\n\nW folderze tłumacza uruchom: {bat}",
+        "cs": "Chybí knihovna: {e}\n\nVe složce překladače spusť: {bat}",
+        "uk": "Бракує бібліотеки: {e}\n\nУ папці перекладача виконайте: {bat}",
+        "zh": "缺少库：{e}\n\n请在翻译器文件夹中运行：{bat}",
+        "it": "Manca una libreria: {e}\n\nNella cartella del traduttore esegui: {bat}",
+        "tr": "Bir kütüphane eksik: {e}\n\nÇevirmen klasöründe şunu çalıştır: {bat}",
     },
     "err_no_key": {
         "pt": "Não achei a chave da Groq.\n\nAbra o arquivo {file} na pasta do tradutor, cole a sua chave na última linha e salve.",
@@ -1573,5 +1571,19 @@ TEXTS = {
         "zh": "检查安装...",
         "it": "Verifica installazione...",
         "tr": "Kurulumu kontrol et...",
+    },
+    "tray_folder": {
+        "pt": "Abrir pasta das minhas configurações",
+        "en": "Open my settings folder",
+        "es": "Abrir carpeta de mi configuración",
+        "ru": "Открыть папку моих настроек",
+        "de": "Ordner mit meinen Einstellungen öffnen",
+        "fr": "Ouvrir le dossier de mes paramètres",
+        "pl": "Otwórz folder moich ustawień",
+        "cs": "Otevřít složku mých nastavení",
+        "uk": "Відкрити папку моїх налаштувань",
+        "zh": "打开我的设置文件夹",
+        "it": "Apri la cartella delle mie impostazioni",
+        "tr": "Ayarlarımın klasörünü aç",
     },
 }

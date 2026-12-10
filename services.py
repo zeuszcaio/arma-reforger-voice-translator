@@ -18,7 +18,7 @@ import requests
 from ui_text import t
 
 # Program version (each update adds 0.01). Also the GitHub Release number.
-VERSION = "1.04"
+VERSION = "1.05"
 
 
 CONNECTION_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
@@ -30,15 +30,15 @@ class RateLimitError(Exception):
         self.wait = wait
 
 
-# Folder with config.ini, vocabulary.txt and the key. When running as the .exe,
-# that is the folder of the .exe (not the temporary folder PyInstaller unpacks to).
-FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+# Your files (config.ini, key, vocabulary.txt, log.txt) live in paths.DATA_DIR:
+# %APPDATA%\ReforgerVoiceTranslator for the installed program. See paths.py.
+from paths import DATA_DIR as FOLDER, VOCABULARY_FILE
 
 
 class Vocabulary:
     """Reads vocabulary.txt: game names and fixed translations."""
 
-    def __init__(self, path=os.path.join(FOLDER, "vocabulary.txt")):
+    def __init__(self, path=VOCABULARY_FILE):
         self.names = []          # never translate these
         self.fixed = {}          # term -> translation (Brazilian Portuguese)
         self.places = []         # used to fix misspelled place names

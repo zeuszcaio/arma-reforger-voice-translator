@@ -1,8 +1,11 @@
-# Builds ReforgerVoiceTranslator.exe on Windows with PyInstaller.
-# - When a Release is published: the zip with the .exe is attached to that Release.
-# - "Run workflow" button (Actions tab): the zip is saved as a downloadable artifact.
-name: Build Windows .exe
-
+# Builds the Windows installer (ReforgerVoiceTranslator-Setup-vX.XX.exe):
+#  1. PyInstaller turns the program into one ReforgerVoiceTranslator.exe
+#     (config.ini, vocabulary.txt and groq_key.example.txt go inside it as defaults).
+#  2. Inno Setup wraps it in an installer (installer/installer.iss) with Desktop and
+#     Start menu icons and an uninstaller.
+# - When a Release is published: the installer is attached to that Release.
+# - "Run workflow" button (Actions tab): the installer is saved as a downloadable artifact.
+name: Build Windows installer
 on:
   release:
     types: [published]
@@ -30,28 +33,29 @@ jobs:
         run: >
           pyinstaller --noconfirm --onefile --windowed
           --name ReforgerVoiceTranslator
-          --hidden-import overlay --hidden-import tray --hidden-import settings
+          --add-data "config.ini;." --add-data "vocabulary.txt;." --add-data "groq_key.example.txt;."
+          --hidden-import paths --hidden-import overlay --hidden-import tray --hidden-import settings
           --hidden-import ui_text --hidden-import checkup --hidden-import deep_translator
           translator.py
 
-      - name: Package the zip
+      - name: Build the installer
         shell: pwsh
         run: |
           $version = (Select-String -Path services.py -Pattern 'VERSION = "(.+)"').Matches[0].Groups[1].Value
-          $name = "ReforgerVoiceTranslator-v$version-windows"
-          New-Item -ItemType Directory -Path "package/$name" | Out-Null
-          Copy-Item dist/ReforgerVoiceTranslator.exe, config.ini, vocabulary.txt, groq_key.example.txt, README.md, CHANGELOG.md, LICENSE "package/$name/"
-          Compress-Archive -Path "package/$name" -DestinationPath "$name.zip"
-          "ZIP_NAME=$name.zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
+          & $iscc "/DAppVersion=$version" installer\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "SETUP_FILE=dist/ReforgerVoiceTranslator-Setup-v$version.exe" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Save as artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ReforgerVoiceTranslator-windows
-          path: ${{ env.ZIP_NAME }}
+          name: ReforgerVoiceTranslator-Setup
+          path: ${{ env.SETUP_FILE }}
 
       - name: Attach to the Release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ github.event.release.tag_name }}" "${{ env.ZIP_NAME }}" --clobber
+        run: gh release upload "${{ github.event.release.tag_name }}" "${{ env.SETUP_FILE }}" --clobber

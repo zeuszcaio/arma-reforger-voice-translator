@@ -26,10 +26,9 @@ from tkinter import scrolledtext
 
 from ui_text import t   # user interface texts in the chosen language (ui_text.py)
 
-# Folder with config.ini, vocabulary.txt and the key. When running as the .exe,
-# that is the folder of the .exe (not the temporary folder PyInstaller unpacks to).
-FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
-LOG_FILE = os.path.join(FOLDER, "log.txt")
+# Your files (config.ini, key, vocabulary.txt, log.txt) live in paths.DATA_DIR:
+# %APPDATA%\ReforgerVoiceTranslator for the installed program. See paths.py.
+from paths import APP_DIR, DATA_DIR as FOLDER, LOG_FILE, DEFAULTS_DIR
 _log_started = False
 _error_console_open = False
 
@@ -68,7 +67,7 @@ def show_error(text):
     _error_console_open = True
     try:
         open_cmd(f'type "{LOG_FILE}" & echo. & echo ======================================== & '
-                 f'echo {t("cmd_error_line1")} & echo {t("cmd_error_line2")}',
+                 f'echo {t("cmd_error_line1")} & echo {t("cmd_error_line2")} & echo {LOG_FILE}',
                  t("app") + " - " + t("cmd_error_title"))
     except Exception:
         warn(text)
@@ -80,7 +79,7 @@ try:
     import services
     from services import is_yes
 except ImportError as e:
-    show_error(t("err_missing_lib", e=e, bat="install.bat"))
+    show_error(t("err_missing_lib", e=e, bat="pip install -r requirements.txt"))
     sys.exit(1)
 
 try:
@@ -215,7 +214,7 @@ def read_key(cfg):
     path = os.path.join(FOLDER, file)
     if not os.path.exists(path):
         # First run (e.g. downloaded from GitHub): create the file from the example.
-        example = os.path.join(FOLDER, "groq_key.example.txt")
+        example = os.path.join(DEFAULTS_DIR, "groq_key.example.txt")
         if os.path.exists(example):
             import shutil
             shutil.copy(example, path)
@@ -702,9 +701,9 @@ class Window:
         import subprocess
         print("[settings] saved, restarting")
         if getattr(sys, "frozen", False):       # running as the .exe
-            subprocess.Popen([sys.executable, "--wait"], cwd=FOLDER)
+            subprocess.Popen([sys.executable, "--wait"], cwd=APP_DIR)
         else:
-            subprocess.Popen([sys.executable, os.path.join(FOLDER, "translator.py"), "--wait"], cwd=FOLDER)
+            subprocess.Popen([sys.executable, os.path.join(APP_DIR, "translator.py"), "--wait"], cwd=APP_DIR)
         self.root.destroy()
 
     def show_window(self):
@@ -799,6 +798,8 @@ class Window:
                         open_log()
                     elif item[1] == "check":
                         self.open_check()
+                    elif item[1] == "folder":
+                        os.startfile(FOLDER)      # config.ini, key, vocabulary.txt, log.txt
                     else:
                         self.hotkey(item[1])
                 elif item[0] == "connection":

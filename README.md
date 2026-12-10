@@ -1,8 +1,8 @@
 # Arma Reforger Voice Translator
 
-![Current version](https://img.shields.io/badge/version-v1.04-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
+![Current version](https://img.shields.io/badge/version-v1.05-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 
-**Current version: v1.04**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+**Current version: v1.05**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, figures out the language of whoever is speaking, translates it into your language (**Brazilian Portuguese by default**, 20+ languages available), and shows the result as a translucent subtitle overlay on top of the game.
 
@@ -42,7 +42,7 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
   | `Ctrl+F8` | Turn the overlay on or off. When off, it also stops listening, so no API quota is used. A small red dot marks that it is off. |
   | `Ctrl+F9` | Unlock to move or resize the overlay (drag it, use the ◢ corner), or lock it (click-through). |
   | `Ctrl+F10` | Clear the overlay. |
-- Runs without a console window. A **system tray icon** offers Show window, Toggle overlay, Settings, Technical info, Check installation and Quit. **Technical info** opens a black console window with live diagnostics: connection, which sound output is captured, detected phrases, Groq timing and errors. It shows language and word counts, never what was said, and closing it doesn't close the translator.
+- Runs without a console window. A **system tray icon** offers Show window, Toggle overlay, Settings, Technical info, Check installation, Open my settings folder and Quit. **Technical info** opens a black console window with live diagnostics: connection, which sound output is captured, detected phrases, Groq timing and errors. It shows language and word counts, never what was said, and closing it doesn't close the translator.
 - **Menus in 12 languages**: English, Português (Brasil), Español, Русский, Deutsch, Français, Polski, Čeština, Українська, 简体中文, Italiano and Türkçe. Pick one in Settings ("Menu language"). Texts live in `ui_text.py`, so fixing or adding a translation is easy.
 - **Settings window** (from the tray icon) for the **input language** (Auto or a fixed one) and **output language**, opacity, font size, number of lines, display time, hotkeys and noise-rejection strength. It also has bars showing how much of today's **free Groq quota** has been used.
 - **Installation check**: on the first run (and whenever the Groq key is missing) a window checks Windows 10/11 64-bit, the Visual C++ Redistributable, the internet and Groq connection, whether the key is valid, which sound output will be captured (with a warning for virtual audio such as Voicemeeter or VB-CABLE) and write permission in the folder. It explains every problem in simple words in the menu language, has a box to paste the key and a button to create one, and reminds you about borderless window mode and SmartScreen. Open it again any time from the tray icon (**Check installation...**).
@@ -54,34 +54,39 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
 
 ## Requirements
 
-- Windows 10 or 11, **64-bit**. 32-bit Windows is not supported (Arma Reforger itself also needs 64-bit). The `.exe` is 64-bit.
-- Python 3.10 or newer. Developed and used with 3.12 to 3.15.
+- Windows 10 or 11, **64-bit**. 32-bit Windows is not supported (Arma Reforger itself also needs 64-bit). The program is 64-bit.
 - A free **Groq** API key from <https://console.groq.com>. No credit card needed.
 - Arma Reforger in **Borderless Windowed** mode. Windows doesn't allow overlays on top of exclusive fullscreen.
 
 The tool is light: the audio analysis takes under 1% of a single CPU core on an i7-3770. Transcription and translation run in the cloud.
 
-## Download the .exe (easiest)
+## Install (one file)
 
 No Python needed.
 
-1. Open the **Releases** page of this repository and download `ReforgerVoiceTranslator-vX.XX-windows.zip` from the latest release.
-2. Extract the zip to a folder of your own (for example `Documents\ReforgerVoiceTranslator`). Keep `config.ini`, `vocabulary.txt` and `groq_key.example.txt` next to the `.exe`.
-3. Run `ReforgerVoiceTranslator.exe`. The **installation check** opens: click **Get a free key**, create a key on the Groq site, then paste it in the box and click **Save**. Fix anything shown in red.
-4. Click **Close**. The icon shows up next to the clock.
+1. Open the **Releases** page of this repository and download **`ReforgerVoiceTranslator-Setup-vX.XX.exe`** from the latest release.
+2. Run it. Pick your language, click **Next** until it finishes. No admin rights needed.
+   - It installs the program in `%LOCALAPPDATA%\Programs\ReforgerVoiceTranslator` and creates icons on the **Desktop** and in the **Start menu**.
+   - The language you pick in the installer becomes the menu language and the subtitle language. You can change both later in Settings.
+3. The translator opens with the **installation check**. Click **Get a free key**, create a key on the Groq site, paste it in the box and click **Save**. Fix anything shown in red, then click **Close**.
+4. The icon shows up next to the clock. Next time, just open **Reforger Voice Translator** from the Desktop or the Start menu.
 
-**Windows SmartScreen or your antivirus may warn about the .exe.** That is normal for small programs that are not code-signed. On the blue SmartScreen window, click **More info → Run anyway**. If you prefer, you can run from the source code instead (below), which does the same thing.
+**Updating:** download the new Setup and run it. Your settings and key are kept.
 
-The `.exe` is built automatically by GitHub Actions (`.github/workflows/build-exe.yml`) every time a Release is published, and it can also be built by hand from the **Actions** tab (**Build Windows .exe → Run workflow**). The zip is then available as an artifact of that run.
+**Uninstalling:** Windows **Settings → Apps → Reforger Voice Translator → Uninstall** (or the uninstall icon in the Start menu). It asks whether to delete your settings and key too.
 
-## Installation (from source)
+**Where your files are:** `config.ini`, your Groq key (`groq_key.txt`), `vocabulary.txt` and `log.txt` are in `%APPDATA%\ReforgerVoiceTranslator`. The tray menu has **Open my settings folder**.
 
-1. Install Python from <https://www.python.org/downloads/windows/> and tick **"Add python.exe to PATH"**.
-2. Download or clone this repository.
-3. Double-click **`install.bat`**. It installs `PyAudioWPatch`, `numpy`, `requests` and `deep-translator`, then tries `webrtcvad-wheels`, which is optional.
-4. Create a Groq API key (**API Keys → Create API Key**). The installation check that opens on the first run has a box to paste it. You can also open `groq_key.txt` and paste the key on the last line (the program creates the file from `groq_key.example.txt` if it is missing).
+**Windows SmartScreen or your antivirus may warn about the installer.** That is normal for small programs that are not code-signed. On the blue SmartScreen window, click **More info → Run anyway**.
+
+The installer is built automatically by GitHub Actions (`.github/workflows/build-exe.yml`, with PyInstaller and Inno Setup) every time a Release is published. It can also be built by hand from the **Actions** tab (**Build Windows installer → Run workflow**); the installer is then available as an artifact of that run.
+
+## Running from the source code (developers)
+
+1. Install Python 3.10+ from <https://www.python.org/downloads/windows/> and tick **"Add python.exe to PATH"**.
+2. Clone this repository and, in its folder, run `pip install -r requirements.txt` (optionally also `pip install webrtcvad-wheels`).
+3. Run `pythonw translator.py` (or `python translator.py` to see the console). In this mode `config.ini`, the key and the log stay in the repository folder.
    - Optional but recommended: in the Groq console, go to **Settings → Data Controls** and turn on **Zero Data Retention**.
-5. Double-click **`Start Translator.bat`**. The tray icon appears next to the clock.
 
 **Never commit `groq_key.txt`.** It is already in `.gitignore`.
 
@@ -91,7 +96,7 @@ With the game closed, the tool stays paused to save quota. Press `Ctrl+F8` to tu
 
 ## Configuration
 
-All options are in `config.ini`, with comments explaining each one. Most of them can also be changed in the Settings window. Key options:
+All options are in `config.ini` (in `%APPDATA%\ReforgerVoiceTranslator`; tray menu → **Open my settings folder**), with comments explaining each one. Most of them can also be changed in the Settings window. Key options:
 
 | Section | Key | Meaning |
 |---|---|---|
@@ -131,8 +136,9 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 | `config.ini` | Settings |
 | `vocabulary.txt` | Game vocabulary. Format: `term` or `term = fixed translation` (Portuguese). |
 | `groq_key.example.txt` | Template for your key file (`groq_key.txt`, never committed) |
-| `install.bat` / `Start Translator.bat` | Installer and launcher (source version) |
-| `.github/workflows/build-exe.yml` | Builds the Windows `.exe` with PyInstaller |
+| `paths.py` | Where the program and your files live (`%APPDATA%\ReforgerVoiceTranslator` when installed) |
+| `installer/installer.iss` | Inno Setup script for the Windows installer |
+| `.github/workflows/build-exe.yml` | Builds the `.exe` (PyInstaller) and the installer (Inno Setup) |
 
 ## Switching services
 

@@ -26,7 +26,7 @@ import webbrowser
 
 from ui_text import t
 
-FOLDER = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__))
+from paths import DATA_DIR as FOLDER
 GROQ_KEYS_URL = "https://console.groq.com/keys"
 VCPP_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 VIRTUAL_AUDIO = ("voicemeeter", "cable", "vb-audio", "virtual", "vaio", "steam streaming")
