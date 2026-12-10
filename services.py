@@ -18,7 +18,7 @@ import requests
 from ui_text import t
 
 # Program version (each update adds 0.01). Also the GitHub Release number.
-VERSION = "1.05.1"
+VERSION = "1.06"
 
 
 CONNECTION_ERRORS = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)

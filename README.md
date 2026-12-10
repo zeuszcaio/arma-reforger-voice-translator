@@ -1,8 +1,8 @@
 # Arma Reforger Voice Translator
 
-![Current version](https://img.shields.io/badge/version-v1.05.1-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
+![Current version](https://img.shields.io/badge/version-v1.06-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 
-**Current version: v1.05.1**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+**Current version: v1.06**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 <p align="center">
   <a href="https://github.com/zeuszcaio/arma-reforger-voice-translator/releases/latest/download/ReforgerVoiceTranslator-Setup.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/%E2%AC%87%20Download%20for%20Windows-Installer%20(.exe)-0078D4?style=for-the-badge&logo=windows&logoColor=white" height="56"></a>

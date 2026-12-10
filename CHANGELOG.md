@@ -2,6 +2,13 @@
 
 Each update adds 0.01 to the version. **Bold** items are big changes.
 
+## v1.06
+- **Fixed a crash on startup.** Since v1.02 the translator closed with an error right after starting (when creating the tray icon), because a variable hid the function that translates the menus. It now starts normally.
+- **New automatic tests on Windows** (GitHub Actions, `.github/workflows/test.yml`), run on every change:
+  - source code checks: texts in all 12 languages, config, vocabulary, speech detector, audio conversion, installation check, windows (`tests/smoke_test.py`)
+  - the installer is installed silently, the program is opened twice, files, icons, languages and log are checked, then it is uninstalled (`tests/installer_test.ps1`)
+- A test now catches this kind of bug (a variable named like the text function).
+
 ## v1.05.1
 - **Big blue "Download for Windows" button at the top of the README.** It always downloads the latest installer.
 - Each Release now also gets the installer with a fixed name, `ReforgerVoiceTranslator-Setup.exe`, so the download link never changes (the versioned file is still attached too).

@@ -150,6 +150,29 @@ def _():
     root.destroy()
 
 
+@test("no function hides the t() text function with a variable named t")
+def _():
+    import ast
+    for name in ("translator.py", "services.py", "settings.py", "checkup.py", "overlay.py", "tray.py"):
+        tree = ast.parse(open(os.path.join(ROOT, name), encoding="utf-8").read())
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            stores, calls = False, False
+            stack = list(fn.body)
+            while stack:          # this function only, not nested functions/comprehensions
+                node = stack.pop()
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda,
+                                     ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                    continue
+                if isinstance(node, ast.Name) and node.id == "t":
+                    stores |= isinstance(node.ctx, ast.Store)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "t":
+                    calls = True
+                stack.extend(ast.iter_child_nodes(node))
+            assert not (stores and calls), f"{name}: {fn.name}() uses t() and also a variable t"
+
+
 if __name__ == "__main__":
     failed = 0
     for ok, name, err in results:

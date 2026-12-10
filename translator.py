@@ -883,9 +883,9 @@ def main():
     if only_with_game:
         listener.paused = True    # starts paused; turns on when the game opens
         print("Game-only mode: listening starts when Arma Reforger opens (or Ctrl+F8).")
-    for t in (capture, listener, Transcriber(cfg, service, phrase_queue, text_queue, screen_queue),
-              Translator(service, text_queue, screen_queue)):
-        t.start()
+    for thread in (capture, listener, Transcriber(cfg, service, phrase_queue, text_queue, screen_queue),
+                   Translator(service, text_queue, screen_queue)):
+        thread.start()
     print("Capture, analysis, transcription and translation started (4 threads).")
 
     root = tk.Tk()
