@@ -1,8 +1,8 @@
 # Arma Reforger Voice Translator
 
-![Current version](https://img.shields.io/badge/version-v1.06-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
+![Current version](https://img.shields.io/badge/version-v2.00-7c6cff) ![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Platform: Windows](https://img.shields.io/badge/platform-Windows%2010%2F11-lightgrey)
 
-**Current version: v1.06**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+**Current version: v2.00**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 <p align="center">
   <a href="https://github.com/zeuszcaio/arma-reforger-voice-translator/releases/latest/download/ReforgerVoiceTranslator-Setup.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/%E2%AC%87%20Download%20for%20Windows-Installer%20(.exe)-0078D4?style=for-the-badge&logo=windows&logoColor=white" height="56"></a>
@@ -10,6 +10,14 @@
 <p align="center"><b><a href="https://github.com/zeuszcaio/arma-reforger-voice-translator/releases/latest/download/ReforgerVoiceTranslator-Setup.exe">Download ReforgerVoiceTranslator-Setup.exe</a></b> (Windows 10/11, 64-bit) · <a href="https://github.com/zeuszcaio/arma-reforger-voice-translator/releases/latest">all releases</a></p>
 
 A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, figures out the language of whoever is speaking, translates it into your language (**Brazilian Portuguese by default**, 20+ languages available), and shows the result as a translucent subtitle overlay on top of the game.
+
+<p align="center"><img src="docs/main.png" width="720" alt="Main window"></p>
+<p align="center"><img src="docs/overlay.png" width="560" alt="Subtitles on top of the game"></p>
+
+> [!IMPORTANT]
+> **Groq cut its free plan on December 14, 2026.** It now gives **100 requests per day to each model** (it was 2,000) and 10 per minute ([official table](https://console.groq.com/docs/rate-limits)). With the free Groq key alone, the translator handles **about 200 phrases per day**.
+>
+> **Going to play for hours? Add a free Deepgram key too.** It comes with US$ 200 of credit and needs no credit card. It is optional: open **Installation check → Deepgram (optional)**. More in [Free-tier limits](#free-tier-limits).
 
 > **Anti-cheat safe by design.** The program never touches the game. It doesn't inject code or read game memory or files. It only listens to the PC's audio output, like a screen recorder does, and draws its own window on top. The only thing it reads about the game is the Windows process list, to know when the game is running.
 
@@ -32,15 +40,15 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
    - It is louder than an **adaptive noise floor**, so a running engine or helicopter raises the bar.
    - The pitch varies over the phrase. Engines and turbines keep a **steady** pitch, and phrases with a near-constant pitch are thrown away.
    - Optional: `webrtcvad` must also agree, if it is installed.
-3. **Live partial subtitles.** While someone is still talking, the whole phrase so far is re-sent every ~3 s. The partial translation shows in yellow with `...`. When the speaker stops, the full phrase is translated once more and the line turns white. No words get lost at chunk boundaries.
-4. **Transcription.** It uses Groq's `whisper-large-v3-turbo`. The input language is detected automatically (**Auto**, the default) or can be fixed in Settings. The prompt includes Arma Reforger place names and vehicle names so the model spells them right.
+3. **Live partial subtitles, when the quota allows.** While someone is still talking, the whole phrase so far is re-sent every ~3 s and shows in yellow with `...`. When the speaker stops, the full phrase is translated once more and the line turns white. On Groq's small free plan this is off by default, and only finished phrases are sent (`live_updates`).
+4. **Transcription.** It uses Groq's `whisper-large-v3-turbo`, then `whisper-large-v3` when the first one reaches its daily limit, or Deepgram Nova-3 if you add a Deepgram key. The input language is detected automatically (**Auto**, the default) or can be fixed in Settings. The prompt includes Arma Reforger place names and vehicle names so the model spells them right.
 5. **Hallucination filtering.** Whisper can "invent" text from noise. The program drops segments with a high `no_speech_prob`, a low `avg_logprob` or a high `compression_ratio`. It also drops known phantom phrases ("Thank you for watching", "Subtitles by Amara.org"...), repeated words, filler-only utterances ("ok", "yeah"), and immediate duplicates.
-6. **Translation.** It uses a Groq-hosted LLM (`openai/gpt-oss-20b` by default) to translate into the chosen output language, with a military radio-operator style prompt: full translation, no summarizing, swearing kept as-is. Game names are passed per sentence (only the terms that actually appear in it, to save tokens) so they are never translated. When the output is Portuguese, a fixed glossary of game terms is added too. If Groq hits its limit or fails, it falls back to Google Translate through `deep-translator`.
+6. **Translation.** It uses a Groq-hosted LLM (`openai/gpt-oss-20b` by default) to translate into the chosen output language, with a military radio-operator style prompt: full translation, no summarizing, swearing kept as-is. Game names are passed per sentence (only the terms that actually appear in it, to save tokens) so they are never translated. When the output is Portuguese, a fixed glossary of game terms is added too. If Groq hits its limit or fails, it falls back to Google Translate.
 7. **Overlay.** It draws a borderless, translucent, always-on-top mini chat. Each line has a language tag like `[EN]`, game names are highlighted in green, and new lines flash briefly. The overlay is click-through when locked, so it never steals focus from the game.
 
 ## Features
 
-- Shows up automatically when Arma Reforger starts, and closes when the game closes.
+- Shows up automatically when Arma Reforger starts, and closes 1 minute after the game closes (unless it comes back, for example after a crash).
 - Global hotkeys:
   | Hotkey | Action |
   |---|---|
@@ -50,17 +58,26 @@ A lightweight Windows tool that listens to the voice chat of **Arma Reforger**, 
 - Runs without a console window. A **system tray icon** offers Show window, Toggle overlay, Settings, Technical info, Check installation, Open my settings folder and Quit. **Technical info** opens a black console window with live diagnostics: connection, which sound output is captured, detected phrases, Groq timing and errors. It shows language and word counts, never what was said, and closing it doesn't close the translator.
 - **Menus in 12 languages**: English, Português (Brasil), Español, Русский, Deutsch, Français, Polski, Čeština, Українська, 简体中文, Italiano and Türkçe. Pick one in Settings ("Menu language"). Texts live in `ui_text.py`, so fixing or adding a translation is easy.
 - **Settings window** (from the tray icon) for the **input language** (Auto or a fixed one) and **output language**, opacity, font size, number of lines, display time, hotkeys and noise-rejection strength. It also has bars showing how much of today's **free Groq quota** has been used.
-- **Installation check**: on the first run (and whenever the Groq key is missing) a window checks Windows 10/11 64-bit, the Visual C++ Redistributable, the internet and Groq connection, whether the key is valid, which sound output will be captured (with a warning for virtual audio such as Voicemeeter or VB-CABLE) and write permission in the folder. It explains every problem in simple words in the menu language, has a box to paste the key and a button to create one, and reminds you about borderless window mode and SmartScreen. Open it again any time from the tray icon (**Check installation...**).
+- **Main window**: on/off button, latest translations, sound level and free quota left.
+- Follows the Windows sound output: you can plug in or change the headset while playing.
+- **Installation check**: on the first run (and whenever the Groq key is missing) a window checks Windows 10/11 64-bit, the internet and Groq connection, whether the key is valid, which sound output will be captured (with a warning for virtual audio such as Voicemeeter or VB-CABLE) and write permission in the folder. It explains every problem in simple words in the menu language, has a box to paste the key and a button to create one, and reminds you about borderless window mode. Open it again any time from the tray icon (**Check installation...**).
 - If the program crashes or a library is missing, a **cmd window opens by itself** showing the error and the log.
 - On-overlay warnings: orange when the free quota is running low, red for errors, and a persistent "NO INTERNET CONNECTION" banner until the connection comes back.
 - Can hide sentences that are already in the output language (e.g. people who speak your language).
 - **Privacy:** no conversation history is saved. `log.txt` only records diagnostics (timestamp, language and word count), never what was said. Your own microphone is never captured.
 - A **game vocabulary** of about 440 terms in `vocabulary.txt`: places on Everon, Arland and Kolguyev, vehicles, weapons, equipment, ranks, game modes, radio and tactical slang, and the NATO phonetic alphabet. You can edit it.
 
+## Screens
+
+| Settings | Installation check |
+|---|---|
+| <img src="docs/settings.png" width="430" alt="Settings"> | <img src="docs/check.png" width="380" alt="Installation check"> |
+
 ## Requirements
 
 - Windows 10 or 11, **64-bit**. 32-bit Windows is not supported (Arma Reforger itself also needs 64-bit). The program is 64-bit.
 - A free **Groq** API key from <https://console.groq.com>. No credit card needed.
+- Optional, for long sessions: a free **Deepgram** key from <https://console.deepgram.com> (US$ 200 of credit, no card).
 - Arma Reforger in **Borderless Windowed** mode. Windows doesn't allow overlays on top of exclusive fullscreen.
 
 The tool is light: the audio analysis takes under 1% of a single CPU core on an i7-3770. Transcription and translation run in the cloud.
@@ -97,7 +114,7 @@ The installer is built automatically by GitHub Actions (`.github/workflows/build
 
 ## Testing without the game
 
-With the game closed, the tool stays paused to save quota. Press `Ctrl+F8` to turn it on, then play a YouTube video of people talking in English or another language. Subtitles should appear 2–4 seconds after each phrase.
+With the game closed, the tool waits, to save quota. Click **Turn on** in the window (or press `Ctrl+F8`), then play a YouTube video of people talking in another language. The **Sound** bar should move, and subtitles should appear a few seconds after each phrase.
 
 ## Configuration
 
@@ -109,30 +126,44 @@ All options are in `config.ini` (in `%APPDATA%\ReforgerVoiceTranslator`; tray me
 | `service` | `input_language` | Language of the speakers: `auto` (default) or e.g. `english`, `russian` |
 | `service` | `output_language` | Subtitle language (default `portuguese`) |
 | `service` | `transcription_model`, `translation_model` | Groq model IDs |
+| `service` | `transcription_service` | `auto` (Deepgram if there is a key) or `groq` |
+| `service` | `live_updates` | Translate while the person is still talking: `auto`, `yes` or `no` |
 | `service` | `google_fallback` | Use Google Translate when Groq fails or hits its limit |
 | `service` | `allowed_languages` | Only accept these languages (e.g. `english, russian`) |
 | `service` | `ignore_words` | Ignore utterances made only of these words |
 | `audio` | `min_voice_pitch` | Pitch strength needed to count as voice. Raise it if game noise gets through. |
 | `audio` | `above_background` | How many times louder than the background noise a voice must be |
 | `audio` | `min_pitch_variation` | Minimum pitch variation. Below this, the sound is treated as an engine. |
-| `audio` | `update_every` | Seconds between partial-subtitle updates (keep ≥ 3 on the free tier) |
+| `audio` | `update_every` | Seconds between partial-subtitle updates (only when `live_updates` allows it) |
 | `overlay` | `opacity`, `font_size`, `lines`, `hide_after` | Overlay look |
 | `overlay` | `hide_output_language` | Hide lines already in the output language |
 | `overlay` | `game_processes` | Process names that count as "game running" |
 | `overlay` | `only_with_game` | Only listen while the game is running |
+| `overlay` | `close_with_game` | Close the translator 1 minute after the game closes |
 
 The overlay position is saved in `overlay_position.json`.
 
 ## Free-tier limits
 
-The Groq free tier allows about 20 transcription requests per minute and a daily cap. The program spaces requests about 3 s apart, keeps only the newest version of each phrase in its queue, reads Groq's `x-ratelimit-*` headers to show usage, and switches translation to Google Translate when needed. Check your current limits at <https://console.groq.com/settings/limits>.
+Since December 14, 2026, Groq's free plan gives **10 requests per minute and 100 per day to each model** ([official table](https://console.groq.com/docs/rate-limits)). One phrase uses one voice request and one translation request. To make them last, the program:
+
+- sends only finished phrases, at least 6 s apart
+- uses two models for voice and two for translation, about 200 phrases per day in total
+- translates with Google when the Groq translation models run out
+- reads Groq's `x-ratelimit-*` headers, shows what is left in the window and in Settings, and adapts by itself if your account has a bigger limit
+
+If that is not enough, add a **Deepgram** key: **Installation check → Deepgram (optional)**. Its free credit is US$ 200, which at the [current price](https://deepgram.com/pricing) is hundreds of hours of speech, with no small daily limit. The translation keeps using Groq and Google.
 
 ## Project files
 
 | File | Purpose |
 |---|---|
-| `translator.py` | Entry point: audio capture, speech detection, transcription and translation threads, main window |
-| `services.py` | Groq API client (OpenAI-compatible), Google fallback, languages, game vocabulary handling |
+| `translator.py` | Entry point: audio capture, speech detection, transcription and translation threads |
+| `window.py` | Main window. Receives the messages from the other parts |
+| `theme.py` | Colors, fonts and the drawn controls (buttons, switches, sliders) |
+| `config.py` | Reads and saves `config.ini` and the key files, with a default for every option |
+| `winutil.py` | Small Windows helpers: single instance, running programs, default sound output |
+| `services.py` | Groq (OpenAI-compatible) and Deepgram clients, free quota, Google fallback, languages, game vocabulary handling |
 | `overlay.py` | Overlay window, global hotkeys, game process watcher |
 | `tray.py` | System tray icon, using pure `ctypes` with no extra dependencies |
 | `settings.py` | Settings window |
@@ -142,6 +173,8 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 | `vocabulary.txt` | Game vocabulary. Format: `term` or `term = fixed translation` (Portuguese). |
 | `groq_key.example.txt` | Template for your key file (`groq_key.txt`, never committed) |
 | `paths.py` | Where the program and your files live (`%APPDATA%\ReforgerVoiceTranslator` when installed) |
+| `installer/translator.spec` | PyInstaller recipe for the `.exe` |
+| `tests/` | Automatic tests, run on Windows by GitHub Actions |
 | `installer/installer.iss` | Inno Setup script for the Windows installer |
 | `.github/workflows/build-exe.yml` | Builds the `.exe` (PyInstaller) and the installer (Inno Setup) |
 
@@ -152,14 +185,15 @@ The Groq free tier allows about 20 transcription requests per minute and a daily
 ## Troubleshooting
 
 - **Not sure what is wrong:** open **Check installation...** from the tray icon.
-- **Nothing appears:** check that the game audio goes to your default output device. `log.txt` lists the loopback devices. To pick one by name, set `device` in `config.ini`.
+- **Nothing appears:** open the window (double-click the icon next to the clock) and look at the **Sound** bar while the game is making noise. If it doesn't move, pick your headset in **Settings → Speech detection → Sound output**.
+- **It stops after a while with "free quota for today is over":** see [Free-tier limits](#free-tier-limits).
 - **Game noise turns into text:** raise `min_voice_pitch` (e.g. to `0.6`) or `above_background` (e.g. to `2.5`).
 - **Quiet or distant voices are missed:** lower `above_background` and `min_volume`.
 - **The overlay doesn't show in game:** switch the game to Borderless Windowed.
 
 ## Versions
 
-Each update adds 0.01 to the version (v1.00, v1.01, v1.02...). The version shows in the window title, the Settings window and the tray icon tooltip. See [CHANGELOG.md](CHANGELOG.md) and the Releases page for what changed in each one.
+Small updates add 0.01 to the version. The version shows in the main window, the Settings window and the tray icon tooltip. See [CHANGELOG.md](CHANGELOG.md) and the Releases page for what changed in each one.
 
 ## License
 

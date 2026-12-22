@@ -1,6 +1,6 @@
 ﻿; Installer for Reforger Voice Translator (Inno Setup 6).
 ; Built by GitHub Actions (.github/workflows/build-exe.yml):
-;   iscc /DAppVersion=1.05 installer\installer.iss
+;   iscc /DAppVersion=2.00 installer\installer.iss
 ; Installs for the current user only (no admin needed) in
 ; %LOCALAPPDATA%\Programs\ReforgerVoiceTranslator, creates the Desktop and Start menu
 ; icons and an uninstaller. Your settings and key stay in %APPDATA%\ReforgerVoiceTranslator.
@@ -34,6 +34,7 @@ UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 CloseApplications=force
 RestartApplications=no
+SetupIconFile=..\assets\icon.ico
 LicenseFile=..\LICENSE
 ShowLanguageDialog=yes
 
@@ -66,8 +67,12 @@ turkish.DeleteData=Ayarların ve Groq anahtarın da silinsin mi?%n%n(%1)
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
+[InstallDelete]
+; leftovers of the previous version
+Type: filesandordirs; Name: "{app}\_internal"
+
 [Files]
-Source: "..\dist\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\ReforgerVoiceTranslator\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion

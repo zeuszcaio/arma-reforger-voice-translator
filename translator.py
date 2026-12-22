@@ -12,7 +12,6 @@ How it works:
 Settings live in config.ini. The key lives in groq_key.txt.
 """
 
-import configparser
 import io
 import os
 import queue
@@ -22,13 +21,12 @@ import threading
 import time
 import wave
 import tkinter as tk
-from tkinter import scrolledtext
 
 from ui_text import t   # user interface texts in the chosen language (ui_text.py)
 
 # Your files (config.ini, key, vocabulary.txt, log.txt) live in paths.DATA_DIR:
 # %APPDATA%\ReforgerVoiceTranslator for the installed program. See paths.py.
-from paths import APP_DIR, DATA_DIR as FOLDER, LOG_FILE, DEFAULTS_DIR
+from paths import APP_DIR, DATA_DIR as FOLDER, LOG_FILE
 _log_started = False
 _error_console_open = False
 
@@ -40,6 +38,8 @@ _error_console_open = False
 
 def open_cmd(command, title):
     import subprocess
+    for c in "&|<>^%\"":            # characters with a meaning of their own in cmd
+        title = title.replace(c, " ")
     subprocess.Popen(f'cmd /k "chcp 65001 >nul & title {title} & {command}"',
                      creationflags=0x00000010, cwd=FOLDER)   # 0x10 = new console window
 
@@ -47,7 +47,7 @@ def open_cmd(command, title):
 def open_log():
     """Black window with live technical info (option in the icon next to the clock).
     Closing this window does not close the translator."""
-    open_cmd("color 0A & powershell -NoProfile -Command \"Get-Content -LiteralPath '" + LOG_FILE +
+    open_cmd("color 0A & powershell -NoProfile -Command \"Get-Content -LiteralPath '" + LOG_FILE.replace("'", "''") +
              "' -Encoding UTF8 -Wait -Tail 300\"", t("app") + " - " + t("cmd_log_title"))
 
 
@@ -76,8 +76,11 @@ def show_error(text):
 try:
     import numpy as np
     import pyaudiowpatch as pyaudio
+    import requests  # noqa: F401  (checked here so a missing library shows a clear message)
+    import config
     import services
-    from services import is_yes
+    import winutil
+    from config import is_yes
 except ImportError as e:
     show_error(t("err_missing_lib", e=e, bat="pip install -r requirements.txt"))
     sys.exit(1)
@@ -130,15 +133,18 @@ def normalize(text):
     return " ".join(t.split())
 
 
+PROMPT_START = "arma reforger radio chatter"      # Whisper may repeat its own hint back
+
+
 def is_ghost(text, language, allowed_languages, recent, ignore=()):
     """True if the text looks invented by Whisper out of noise,
     or if it is just a short line with no content ("ok", "yeah")."""
     t = normalize(text)
-    if len(t) < 2 or t in GHOST_PHRASES:
+    if len(t) < 2 or t in GHOST_PHRASES or t.startswith(PROMPT_START):
         return True
     if ignore and all(w in ignore for w in t.split()):
         return True
-    if allowed_languages and language and language.lower() not in allowed_languages:
+    if allowed_languages and language and services.language_name(language) not in allowed_languages:
         return True
     words = t.split()
     # the same word repeated many times ("go go go go go go")
@@ -200,43 +206,21 @@ def start_log():
     threading.excepthook = thread_error
 
 
-def read_config():
-    cfg = configparser.ConfigParser()
-    cfg.read(os.path.join(FOLDER, "config.ini"), encoding="utf-8")
-    for section in ("service", "audio", "overlay"):
-        if not cfg.has_section(section):
-            cfg.add_section(section)
-    return cfg
-
-
-def read_key(cfg):
-    file = cfg.get("service", "key_file", fallback="groq_key.txt")
-    path = os.path.join(FOLDER, file)
-    if not os.path.exists(path):
-        # First run (e.g. downloaded from GitHub): create the file from the example.
-        example = os.path.join(DEFAULTS_DIR, "groq_key.example.txt")
-        if os.path.exists(example):
-            import shutil
-            shutil.copy(example, path)
-        return None
-    with open(path, "r", encoding="utf-8-sig") as f:
-        for line in f:
-            line = line.strip()
-            if line and not line.startswith("#"):
-                return line
-    return None
-
-
 # ----------------------------------------------------------------------------
 # Audio capture (loopback)
 # ----------------------------------------------------------------------------
 
+_last_outputs = None
+
+
 def find_device(p, wanted_name):
     """Finds the loopback of the sound output. If wanted_name is empty, uses the default output."""
+    global _last_outputs
     loopbacks = list(p.get_loopback_device_info_generator())
-    print("Sound outputs found (loopback):")
-    for d in loopbacks:
-        print("  -", d["name"])
+    names = [d["name"] for d in loopbacks]
+    if names != _last_outputs:             # it looks again every 3 s while there is no output
+        _last_outputs = names
+        print("Sound outputs found (loopback):", "".join("\n  - " + n for n in names) or "none")
     if wanted_name:
         for d in loopbacks:
             if wanted_name.lower() in d["name"].lower():
@@ -245,17 +229,50 @@ def find_device(p, wanted_name):
     return p.get_default_wasapi_loopback()
 
 
+class Resampler:
+    """Mixes the channels into one (mono) and converts to 16 kHz, block after block, without
+    clicks between blocks. Frequencies that don't fit in 16 kHz are filtered out first;
+    otherwise they would come back as hiss on top of the voice."""
+
+    def __init__(self, channels, rate):
+        self.channels, self.rate = channels, rate
+        self.taps = None
+        if rate > TARGET_RATE:
+            n = int(rate / TARGET_RATE * 12) | 1
+            k = np.arange(n) - n // 2
+            taps = np.sinc(2 * 7200 / rate * k) * np.hamming(n)
+            self.taps = (taps / taps.sum()).astype(np.float32)
+            self.tail = np.zeros(n - 1, dtype=np.float32)
+        self.last = np.zeros(0, dtype=np.float32)     # samples not used yet
+        self.pos = 0.0                                # where the next output sample is
+
+    def process(self, block_int16):
+        data = block_int16.astype(np.float32)
+        if self.channels > 1:
+            # In 5.1/7.1 headsets the voice is only in one or two channels: a plain average
+            # of 8 channels would make it 4 times quieter.
+            data = data[:len(data) // self.channels * self.channels].reshape(-1, self.channels)
+            data = data.sum(axis=1) / 2
+        if self.rate == TARGET_RATE or not len(data):
+            return data
+        if self.taps is not None:
+            data = np.concatenate([self.tail, data])
+            self.tail = data[-(len(self.taps) - 1):]
+            data = np.convolve(data, self.taps, "valid")
+        data = np.concatenate([self.last, data])
+        step = self.rate / TARGET_RATE
+        count = max(0, int(np.ceil((len(data) - 1 - self.pos) / step)))
+        where = self.pos + step * np.arange(count)
+        out = np.interp(where, np.arange(len(data)), data).astype(np.float32)
+        following = self.pos + step * count
+        used = min(int(following), len(data) - 1)
+        self.last, self.pos = data[used:], following - used
+        return out
+
+
 def to_16k_mono(block_int16, channels, rate):
-    """Mixes the channels into one (mono) and converts to 16 kHz."""
-    data = block_int16.astype(np.float32)
-    if channels > 1:
-        data = data.reshape(-1, channels).mean(axis=1)
-    if rate != TARGET_RATE and len(data) > 0:
-        n_out = int(len(data) * TARGET_RATE / rate)
-        x_old = np.linspace(0.0, 1.0, num=len(data), endpoint=False)
-        x_new = np.linspace(0.0, 1.0, num=n_out, endpoint=False)
-        data = np.interp(x_new, x_old, data)
-    return data
+    """Converts a single block (see Resampler)."""
+    return Resampler(channels, rate).process(block_int16)
 
 
 def to_wav(samples_float):
@@ -280,15 +297,20 @@ class PhraseQueue:
         self.cond = threading.Condition()
 
     def put(self, phrase_id, final, data):
+        """Returns the ids of the phrases that were dropped because too much piled up."""
+        dropped = []
         with self.cond:
             old = self.items.get(phrase_id)
             if old and old[0] and not final:
-                return             # already has the final version, ignore a late partial
+                return dropped     # already has the final version, ignore a late partial
             self.items[phrase_id] = (final, data)
             # If too much piled up (service is slow), drop the oldest phrases.
             while len(self.items) > self.maximum:
-                self.items.pop(min(self.items))
+                oldest = min(self.items)
+                self.items.pop(oldest)
+                dropped.append(oldest)
             self.cond.notify()
+        return dropped
 
     def get(self):
         with self.cond:
@@ -311,37 +333,63 @@ class PhraseQueue:
 # ----------------------------------------------------------------------------
 
 class Capture(threading.Thread):
+    """Records what the PC plays. If the headset is unplugged, changed or not there yet,
+    it opens the right sound output again by itself."""
+
     def __init__(self, device_name, audio_queue, screen_queue):
-        super().__init__(daemon=True)
+        super().__init__(daemon=True, name="Capture")
         self.device_name = device_name
         self.audio_queue = audio_queue
         self.screen_queue = screen_queue
         self.stop = False
 
     def run(self):
-        p = pyaudio.PyAudio()
-        try:
-            dev = find_device(p, self.device_name)
-        except Exception as e:
-            self.screen_queue.put(("error", t("err_find_output", e=e)))
-            return
-        channels = int(dev["maxInputChannels"])
-        rate = int(dev["defaultSampleRate"])
-        self.screen_queue.put(("status", t("status_listening_dev", name=dev["name"])))
-        stream = p.open(format=pyaudio.paInt16, channels=channels, rate=rate,
-                        input=True, input_device_index=dev["index"],
-                        frames_per_buffer=int(rate * 0.1))
+        last_error = None
         while not self.stop:
             try:
-                raw = stream.read(int(rate * 0.1), exception_on_overflow=False)
+                self.record()
+                last_error = None
+                time.sleep(0.3)
             except Exception as e:
-                self.screen_queue.put(("error", t("err_read_audio", e=e)))
+                if str(e) != last_error:         # say it once, then keep trying quietly
+                    last_error = str(e)
+                    self.screen_queue.put(("no_device", t("err_find_output", e=e)))
+                time.sleep(3)
+
+    def record(self):
+        """Records until the sound output changes. Raises an error if it can't record."""
+        p = pyaudio.PyAudio()        # a new PyAudio each time: the list of devices is only read here
+        stream = None
+        try:
+            current = winutil.default_output_id()
+            dev = find_device(p, self.device_name)
+            channels = int(dev["maxInputChannels"])
+            rate = int(dev["defaultSampleRate"])
+
+            def received(data, frames, when, status):
+                if self.audio_queue.qsize() < 100:       # 10 s waiting: the PC is too busy, skip
+                    self.audio_queue.put((data, channels, rate))
+                return None, pyaudio.paContinue
+
+            stream = p.open(format=pyaudio.paInt16, channels=channels, rate=rate,
+                            input=True, input_device_index=dev["index"],
+                            frames_per_buffer=int(rate * 0.1), stream_callback=received)
+            name = dev["name"].replace(" [Loopback]", "")
+            self.screen_queue.put(("device", name))
+            print(f"[audio] listening to: {name} ({channels} channels, {rate} Hz)")
+            while not self.stop:
                 time.sleep(1)
-                continue
-            self.audio_queue.put((raw, channels, rate))
-        stream.stop_stream()
-        stream.close()
-        p.terminate()
+                if not stream.is_active():
+                    raise RuntimeError(t("sound_output_lost"))
+                if winutil.default_output_id() != current:
+                    print("[audio] the Windows sound output changed, opening the new one")
+                    return
+        finally:
+            try:
+                if stream is not None:
+                    stream.close()
+            finally:
+                p.terminate()
 
 
 # ----------------------------------------------------------------------------
@@ -366,8 +414,11 @@ class Listener(threading.Thread):
         whose pitch barely moves is dropped.
     """
 
-    def __init__(self, cfg, audio_queue, out_queue, screen_queue):
-        super().__init__(daemon=True)
+    def __init__(self, cfg, audio_queue, out_queue, screen_queue, service=None):
+        super().__init__(daemon=True, name="Listener")
+        self.service = service         # says if partial subtitles fit in the free quota
+        self.level = 0.0               # loudness right now, 0 to 1 (bar in the window)
+        self.last_sound = 0.0          # when some sound was last heard
         self.audio_queue = audio_queue
         self.out_queue = out_queue
         self.screen_queue = screen_queue
@@ -418,6 +469,15 @@ class Listener(threading.Thread):
                 return False, 0
         return True, period
 
+    def measure(self, block):
+        """Updates the level bar of the window."""
+        if not len(block):
+            return
+        rms = float(np.sqrt(np.mean(block ** 2)))
+        if rms > 20:
+            self.last_sound = time.time()
+        self.level = min(1.0, max(0.0, (20 * np.log10(rms + 1) - 20) / 60))      # 20 to 80 dB -> 0 to 1
+
     def engine_pitch(self, periods):
         """True if the pitch stayed practically still (engine/turbine), not a voice."""
         if len(periods) < 15:
@@ -460,13 +520,36 @@ class Listener(threading.Thread):
             return (speech_frames >= f_min and speech_frames >= 0.3 * len(phrase)
                     and not self.engine_pitch(periods))
 
+        resampler = None
+        quiet = np.zeros(int(TARGET_RATE * 0.3), dtype=np.float32)
+
         while not self.stop:
-            raw, channels, rate = self.audio_queue.get()
+            try:
+                raw, channels, rate = self.audio_queue.get(timeout=0.3)
+            except queue.Empty:
+                # Windows sends nothing at all while the PC is silent. Count that as silence,
+                # otherwise the last phrase would never be closed.
+                raw = None
+                self.level = 0.0
             if self.paused:
-                phrase, talking, leftover = [], False, np.zeros(0, dtype=np.float32)
+                self.level = 0.0
+                if talking and sent_partial:
+                    self.screen_queue.put(("remove", self.next_id))
+                if talking:
+                    self.next_id += 1
+                phrase, talking, leftover, pre_speech = [], False, np.zeros(0, dtype=np.float32), []
+                resampler = None
                 continue
-            block = np.frombuffer(raw, dtype=np.int16)
-            leftover = np.concatenate([leftover, to_16k_mono(block, channels, rate)])
+            if raw is None:
+                if not talking:
+                    continue
+                block = quiet
+            else:
+                if resampler is None or (resampler.channels, resampler.rate) != (channels, rate):
+                    resampler = Resampler(channels, rate)
+                block = resampler.process(np.frombuffer(raw, dtype=np.int16))
+                self.measure(block)
+            leftover = np.concatenate([leftover, block])
 
             while len(leftover) >= FRAME_SAMPLES:
                 frame = leftover[:FRAME_SAMPLES]
@@ -508,7 +591,8 @@ class Listener(threading.Thread):
                         self.send(phrase[:cut], final=True)
                     self.next_id += 1
                     start(phrase[cut:])
-                elif len(phrase) - last_sent >= f_update and worth_sending():
+                elif (len(phrase) - last_sent >= f_update and worth_sending()
+                      and (self.service is None or self.service.live_updates())):
                     # Still talking: send what we have so far to show the partial subtitle.
                     self.send(phrase, final=False)
                     last_sent = len(phrase)
@@ -518,7 +602,8 @@ class Listener(threading.Thread):
         seconds = len(frames) * FRAME_MS / 1000
         print(f"[{time.strftime('%H:%M:%S')}] [voice] phrase {self.next_id}: "
               f"{'complete' if final else 'partial'}, {seconds:.1f}s of audio, background={self.background:.0f}")
-        self.out_queue.put(self.next_id, final, to_wav(np.concatenate(frames)))
+        for dropped in self.out_queue.put(self.next_id, final, to_wav(np.concatenate(frames))):
+            self.screen_queue.put(("remove", dropped))
 
 
 # ----------------------------------------------------------------------------
@@ -527,20 +612,19 @@ class Listener(threading.Thread):
 # ----------------------------------------------------------------------------
 
 class Transcriber(threading.Thread):
+    MAX_AGE = 25               # seconds: an older phrase is not useful in the game anymore
+
     def __init__(self, cfg, service, in_queue, text_queue, screen_queue):
-        super().__init__(daemon=True)
+        super().__init__(daemon=True, name="Transcriber")
         self.service = service
         self.in_queue = in_queue
         self.text_queue = text_queue
         self.screen_queue = screen_queue
-        self.interval = cfg["service"].getfloat("min_interval", 3.0)
         self.last = 0.0
         self.context = ""      # end of the previous phrases, helps Whisper
         self.recent = []       # last phrases, to catch invented repetitions
         self.last_final = ""
         self.last_final_time = 0.0
-        self.allowed = [l.strip().lower() for l in
-                        cfg["service"].get("allowed_languages", "").split(",") if l.strip()]
         self.ignore = {normalize(w) for w in cfg["service"].get(
             "ignore_words", "").split(",") if w.strip()}
         self.hide_output = is_yes(cfg["overlay"].get("hide_output_language", "yes"))
@@ -548,57 +632,90 @@ class Transcriber(threading.Thread):
     def run(self):
         while True:
             phrase_id, final, wav = self.in_queue.get()
-            self.screen_queue.put(("limit", self.service.limit_warning()))
-            wait = self.interval - (time.time() - self.last)
-            if wait > 0:
-                time.sleep(wait)   # respect the free plan limit
-                final, wav = self.in_queue.refresh(phrase_id, final, wav)
-            self.last = time.time()
-            try:
-                started = time.time()
-                text, language = self.service.transcribe(wav, self.context)
-                self.screen_queue.put(("connection", True))
-                text = (text or "").strip()
-                # Only the language and timing are shown; what was said never goes to the log.
-                print(f"[{time.strftime('%H:%M:%S')}] [groq] transcription of phrase {phrase_id}: "
-                      f"{time.time() - started:.1f}s, language={language or '?'}, words={len(text.split())}")
-                if is_ghost(text, language, self.allowed, self.recent, self.ignore):
-                    print(f"[{time.strftime('%H:%M:%S')}] [filter] phrase {phrase_id} dropped "
-                          "(noise, invented phrase or just 'ok/yeah')")
-                    if final:
-                        self.screen_queue.put(("remove", phrase_id))
-                    continue
-                if final:
-                    # Same phrase repeated right after (e.g. radio and direct voice together):
-                    # show it only once.
-                    if (normalize(text) == self.last_final
-                            and time.time() - self.last_final_time < 15):
-                        self.screen_queue.put(("remove", phrase_id))
-                        continue
-                    self.last_final = normalize(text)
-                    self.last_final_time = time.time()
-                    self.context = (self.context + " " + text)[-200:]
-                    self.recent = (self.recent + [text.lower()])[-5:]
-                if self.hide_output and services.same_language(language, self.service.output):
-                    # Already in the output language: no subtitle needed.
-                    self.screen_queue.put(("remove", phrase_id))
-                    continue
-                self.text_queue.put(phrase_id, final, (language or "?", text))
-            except services.RateLimitError as e:
-                self.screen_queue.put(("status", t("limit_wait", s=f"{e.wait:.0f}")))
+            started = time.time()
+            while True:
                 self.screen_queue.put(("limit", self.service.limit_warning()))
-                time.sleep(e.wait)
-            except services.CONNECTION_ERRORS:
-                self.screen_queue.put(("connection", False))
-                time.sleep(3)
-            except Exception as e:
-                self.screen_queue.put(("error", t("err_transcription", e=e)))
-                time.sleep(2)
+                wait = self.service.interval() - (time.time() - self.last)
+                if wait > 0:
+                    time.sleep(wait)   # respect the free plan limit
+                    final, wav = self.in_queue.refresh(phrase_id, final, wav)
+                self.last = time.time()
+                try:
+                    pause = self.send(phrase_id, final, wav)
+                except Exception as e:
+                    self.screen_queue.put(("error", t("err_transcription", e=e)))
+                    self.screen_queue.put(("remove", phrase_id))
+                    pause = None
+                    time.sleep(1)
+                if pause is None:
+                    break
+                # Limit or no internet: try this same phrase again if it is still useful.
+                if time.time() + pause - started > self.MAX_AGE:
+                    self.screen_queue.put(("remove", phrase_id))
+                    time.sleep(min(pause, 5))
+                    break
+                time.sleep(pause)
+                final, wav = self.in_queue.refresh(phrase_id, final, wav)
+
+    def send(self, phrase_id, final, wav):
+        """Returns None when this phrase is done, or how many seconds to wait to try again."""
+        def remove():
+            self.screen_queue.put(("remove", phrase_id))
+
+        started = time.time()
+        if not self.service.ready():
+            remove()
+            self.screen_queue.put(("key_refused",))
+            return None
+        if started < self.service.limit_until:
+            return self.service.limit_until - started
+        try:
+            text, language = self.service.transcribe(wav, self.context)
+        except services.RateLimitError as e:
+            self.screen_queue.put(("limit", self.service.limit_warning()))
+            return e.wait
+        except services.KeyRejected as e:
+            print("[service]", e)
+            remove()
+            self.screen_queue.put(("key_refused",))
+            return None
+        except services.CONNECTION_ERRORS:
+            self.screen_queue.put(("connection", False))
+            return 3
+        self.screen_queue.put(("connection", True))
+        text = (text or "").strip()
+        # Only the language and timing are shown; what was said never goes to the log.
+        print(f"[{time.strftime('%H:%M:%S')}] [voice->text] phrase {phrase_id}: "
+              f"{time.time() - started:.1f}s, language={language or '?'}, words={len(text.split())}")
+        if is_ghost(text, language, self.service.allowed, self.recent, self.ignore):
+            print(f"[{time.strftime('%H:%M:%S')}] [filter] phrase {phrase_id} dropped "
+                  "(noise, invented phrase or just 'ok/yeah')")
+            if final:
+                remove()
+            return None
+        if final:
+            # Same phrase repeated right after (e.g. radio and direct voice together):
+            # show it only once.
+            if (normalize(text) == self.last_final
+                    and time.time() - self.last_final_time < 15):
+                remove()
+                return None
+            self.last_final = normalize(text)
+            self.last_final_time = time.time()
+            self.context = (self.context + " " + text)[-200:]
+            self.recent = (self.recent + [text.lower()])[-5:]
+        if self.hide_output and services.same_language(language, self.service.output):
+            # Already in the output language: no subtitle needed.
+            remove()
+            return None
+        for dropped in self.text_queue.put(phrase_id, final, (language or "?", text)):
+            self.screen_queue.put(("remove", dropped))
+        return None
 
 
 class Translator(threading.Thread):
     def __init__(self, service, text_queue, screen_queue):
-        super().__init__(daemon=True)
+        super().__init__(daemon=True, name="Translator")
         self.service = service
         self.text_queue = text_queue
         self.screen_queue = screen_queue
@@ -606,336 +723,159 @@ class Translator(threading.Thread):
     def run(self):
         while True:
             phrase_id, final, (language, text) = self.text_queue.get()
-            try:
-                if services.same_language(language, self.service.output):
-                    translation = text
-                else:
-                    started = time.time()
-                    translation = self.service.translate(text, language)
-                    via = "Google" if translation.endswith("(G)") else "Groq"
-                    print(f"[{time.strftime('%H:%M:%S')}] [translation] phrase {phrase_id} via {via}: "
-                          f"{time.time() - started:.1f}s")
-                if final:
-                    # Never log what was said (privacy), only that a phrase arrived.
-                    print(f"[phrase] {time.strftime('%H:%M:%S')} language={language} words={len(text.split())}")
-                self.screen_queue.put(("phrase", phrase_id, final, language, text, translation))
-                self.screen_queue.put(("status", t("status_ok")))
-                self.screen_queue.put(("limit", self.service.limit_warning()))
-            except services.CONNECTION_ERRORS:
-                self.screen_queue.put(("connection", False))
-                time.sleep(3)
-            except Exception as e:
-                self.screen_queue.put(("error", t("err_translation", e=e)))
-                time.sleep(1)
+            for attempt in (1, 2, 3):
+                try:
+                    self.translate(phrase_id, final, language, text)
+                    break
+                except services.CONNECTION_ERRORS:
+                    self.screen_queue.put(("connection", False))
+                    if not final or attempt == 3:
+                        self.untranslated(phrase_id, final, language, text)
+                        break
+                    time.sleep(2)
+                except Exception as e:
+                    if final:
+                        self.screen_queue.put(("error", t("err_translation", e=e)))
+                    self.untranslated(phrase_id, final, language, text)
+                    break
 
-
-# ----------------------------------------------------------------------------
-# Window
-# ----------------------------------------------------------------------------
-
-class Window:
-    MAX_LINES = 40
-
-    def __init__(self, root, listener, screen_queue, overlay=None):
-        self.root = root
-        self.listener = listener
-        self.screen_queue = screen_queue
-        self.overlay = overlay
-        self.service = None
-        self.only_with_game = False
-        self.turned_off_manually = False
-        self.game_seen = False
-        self.connected = None
-        self.last_warning = ""
-        self.settings_window = None
-        self.check_window = None
-        self.lines = {}    # id -> (time, final, language, original, translation)
-
-        root.title(f"{t('app')} v{services.VERSION}")
-        root.geometry("720x480")
-        root.configure(bg="#1e1e1e")
-
-        top = tk.Frame(root, bg="#1e1e1e")
-        top.pack(fill="x", padx=8, pady=6)
-        self.button = tk.Button(top, text=t("btn_pause"), width=12, command=self.toggle)
-        self.button.pack(side="left")
-        tk.Button(top, text=t("btn_clear"), width=12, command=self.clear).pack(side="left", padx=6)
-        self.status = tk.Label(top, text=t("status_starting"), fg="#bbbbbb", bg="#1e1e1e", anchor="w")
-        self.status.pack(side="left", fill="x", expand=True, padx=8)
-
-        self.text = scrolledtext.ScrolledText(root, wrap="word", bg="#111111", fg="#dddddd",
-                                              font=("Segoe UI", 12), insertbackground="white")
-        self.text.pack(fill="both", expand=True, padx=8, pady=(0, 8))
-        self.text.tag_config("original", foreground="#999999", font=("Segoe UI", 10))
-        self.text.tag_config("translation", foreground="#ffffff", font=("Segoe UI", 14, "bold"))
-        self.text.tag_config("partial", foreground="#ffd866", font=("Segoe UI", 14, "bold"))
-        self.text.configure(state="disabled")
-
-        root.after(100, self.update)
-
-    def hide(self):
-        self.root.withdraw()
-
-    def open_settings(self):
-        import settings
-        if self.settings_window and self.settings_window.window.winfo_exists():
-            self.settings_window.window.lift()
-            return
-        self.settings_window = settings.SettingsWindow(
-            self.root, self.restart, lambda: dict(self.service.quota) if self.service else {})
-
-    def open_check(self):
-        import checkup
-        if self.check_window and self.check_window.window.winfo_exists():
-            self.check_window.window.lift()
-            return
-        self.check_window = checkup.CheckWindow(self.root, read_config(), on_key_saved=self.key_saved)
-
-    def key_saved(self, key):
-        """A new key was pasted in the installation check: use it right away."""
-        if self.service:
-            self.service.session.headers["Authorization"] = f"Bearer {key}"
-
-    def restart(self):
-        """Opens the translator again (with the new settings) and closes this one."""
-        import subprocess
-        print("[settings] saved, restarting")
-        if getattr(sys, "frozen", False):       # running as the .exe
-            subprocess.Popen([sys.executable, "--wait"], cwd=APP_DIR)
+    def translate(self, phrase_id, final, language, text):
+        if services.same_language(language, self.service.output):
+            translation = text
         else:
-            subprocess.Popen([sys.executable, os.path.join(APP_DIR, "translator.py"), "--wait"], cwd=APP_DIR)
-        self.root.destroy()
+            started = time.time()
+            translation, via = self.service.translate(text, language, final)
+            print(f"[{time.strftime('%H:%M:%S')}] [translation] phrase {phrase_id} via {via}: "
+                  f"{time.time() - started:.1f}s")
+        if final:
+            # Never log what was said (privacy), only that a phrase arrived.
+            print(f"[phrase] {time.strftime('%H:%M:%S')} language={language} words={len(text.split())}")
+        self.screen_queue.put(("phrase", phrase_id, final, language, text, translation))
+        self.screen_queue.put(("limit", self.service.limit_warning()))
 
-    def show_window(self):
-        self.root.deiconify()
-        self.root.lift()
+    def untranslated(self, phrase_id, final, language, text):
+        """Better the original text than nothing."""
+        if final:
+            self.screen_queue.put(("phrase", phrase_id, final, language, text, text))
 
-    def toggle(self, pause=None):
-        self.listener.paused = (not self.listener.paused) if pause is None else pause
-        self.button.configure(text=t("btn_resume") if self.listener.paused else t("btn_pause"))
-        self.status.configure(text=t("status_paused") if self.listener.paused else t("status_listening"))
 
-    def clear(self):
-        self.lines.clear()
-        self.draw()
-        if self.overlay:
-            self.overlay.clear()
+def restart():
+    """Opens the translator again (with the new settings). The caller closes this one."""
+    import subprocess
+    print("[settings] saved, restarting")
+    # Without this, the new program would use the temporary files of this one, which is closing.
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+    command = [sys.executable] if getattr(sys, "frozen", False) else \
+        [sys.executable, os.path.join(APP_DIR, "translator.py")]
+    subprocess.Popen(command + ["--wait"], cwd=APP_DIR, env=env)
 
-    def hotkey(self, name):
-        if not self.overlay:
-            return
-        if name == "toggle":
-            if self.overlay.visible:
-                self.overlay.show(False)
-                self.overlay.dot(True)           # small discreet dot: "translator is off"
-                self.turned_off_manually = True
-                self.toggle(pause=True)          # off = does not use the free quota
-            else:
-                self.overlay.dot(False)
-                self.overlay.show(True)
-                self.turned_off_manually = False
-                self.toggle(pause=False)
-        elif name == "lock_move":
-            self.overlay.toggle_lock()
-            self.status.configure(text=t("overlay_locked") if self.overlay.locked
-                                  else t("overlay_move"))
-        elif name == "clear":
-            self.clear()
 
-    def game(self, running):
-        if running:
-            self.game_seen = True
-            if not self.turned_off_manually:
-                if self.overlay:
-                    self.overlay.show(True)
-                self.toggle(pause=False)
-            self.status.configure(text=t("game_detected"))
-        else:
-            if self.game_seen:
-                # The game was open and now it closed: the translator closes too.
-                print("[game] closed, shutting down the translator")
-                self.root.destroy()
-                return
-            if self.overlay:
-                self.overlay.show(False)
-            if self.only_with_game:
-                self.toggle(pause=True)   # no game: don't use the quota
-
-    def draw(self):
-        self.text.configure(state="normal")
-        self.text.delete("1.0", "end")
-        for phrase_id in sorted(self.lines):
-            when, final, language, original, translation = self.lines[phrase_id]
-            self.text.insert("end", f"{when} [{language}] {original}\n", "original")
-            if final:
-                self.text.insert("end", f"{translation}\n\n", "translation")
-            else:
-                self.text.insert("end", f"{translation} ...\n\n", "partial")
-        self.text.see("end")
-        self.text.configure(state="disabled")
-
-    def update(self):
-        changed = False
-        try:
-            while True:
-                item = self.screen_queue.get_nowait()
-                if item[0] in ("status", "error"):
-                    self.status.configure(text=item[1])
-                    if item[1] != t("status_ok"):
-                        print("[status]", item[1])
-                    if item[0] == "error" and self.overlay:
-                        self.overlay.error_warning(item[1])     # errors show on the overlay
-                elif item[0] == "tray":
-                    print("[tray]", item[1])
-                    if item[1] == "show":
-                        self.show_window()
-                    elif item[1] == "quit":
-                        self.root.destroy()
-                        return
-                    elif item[1] == "settings":
-                        self.open_settings()
-                    elif item[1] == "log":
-                        open_log()
-                    elif item[1] == "check":
-                        self.open_check()
-                    elif item[1] == "folder":
-                        os.startfile(FOLDER)      # config.ini, key, vocabulary.txt, log.txt
-                    else:
-                        self.hotkey(item[1])
-                elif item[0] == "connection":
-                    if item[1] != self.connected:
-                        self.connected = item[1]
-                        print(f"[{time.strftime('%H:%M:%S')}] [connection]",
-                              "OK, connected to Groq" if item[1] else "LOST, no internet")
-                        if self.overlay:
-                            self.overlay.connection_warning(item[1])
-                elif item[0] == "limit":
-                    if item[1] != self.last_warning:
-                        self.last_warning = item[1]
-                        if item[1]:
-                            print("[limit]", item[1])
-                    if self.overlay:
-                        self.overlay.limit_warning(item[1])
-                elif item[0] == "key":
-                    print("[hotkey]", item[1])
-                    self.hotkey(item[1])
-                elif item[0] == "game":
-                    print("[game]", "running" if item[1] else "closed")
-                    self.game(item[1])
-                elif item[0] == "remove":
-                    changed = self.lines.pop(item[1], None) is not None or changed
-                    if self.overlay:
-                        self.overlay.remove(item[1])
-                elif item[0] == "phrase":
-                    _, phrase_id, final, language, original, translation = item
-                    old = self.lines.get(phrase_id)
-                    if old and old[1] and not final:
-                        continue   # already has the final version, ignore a late partial
-                    when = old[0] if old else time.strftime("%H:%M:%S")
-                    self.lines[phrase_id] = (when, final, language, original, translation)
-                    if self.overlay:
-                        self.overlay.phrase(phrase_id, final, language, original, translation)
-                    while len(self.lines) > self.MAX_LINES:
-                        self.lines.pop(min(self.lines))
-                    changed = True
-        except queue.Empty:
-            pass
-        if changed:
-            self.draw()
-        self.root.after(100, self.update)
+def single_instance():
+    """True if this is the only translator open. Otherwise shows the one that is already open."""
+    if winutil.only_instance():
+        return True
+    if "--wait" in sys.argv:                # restart from Settings: the old one is still closing
+        for _ in range(60):
+            time.sleep(0.25)
+            if winutil.only_instance():
+                return True
+    winutil.show_other_instance()
+    return False
 
 
 def main():
-    if "--wait" in sys.argv:
-        time.sleep(2)     # wait for the old translator to close (restart from Settings)
+    if not single_instance():
+        return
+    winutil.set_dpi_aware()
+    winutil.set_app_id()
     start_log()
-    cfg = read_config()
+    cfg = config.load()
     print("Settings loaded.")
-    key = read_key(cfg)
+    key, deepgram_key = config.read_key(cfg), config.read_key(cfg, "deepgram")
     first_run = not is_yes(cfg["overlay"].get("setup_check_done", "no"))
-    if not key or first_run:
+    if first_run or not (key or deepgram_key):
         # Installation check: first run, or the key is missing (it has a box to paste the key).
         import checkup
         print("Opening the installation check" + (" (first run)." if first_run else " (no key)."))
-        key = checkup.run_blocking(cfg)
+        checkup.run_blocking(cfg)
+        key, deepgram_key = config.read_key(cfg), config.read_key(cfg, "deepgram")
+        if not (key or deepgram_key):
+            print("Service key not found. Closing.")
+            return
         if first_run:
             try:
-                import settings
-                settings.save_values({("overlay", "setup_check_done"): "yes"})
-            except Exception as e:
+                config.save_values({("overlay", "setup_check_done"): "yes"})
+            except OSError as e:
                 print("Could not save setup_check_done:", e)
-        if not key:
-            print("Service key not found. Closing.")
-            sys.exit(0)
 
     if webrtcvad is None:
         print("Using the simple speech detector (volume + voice band + pitch).")
 
+    import theme
+    import window as window_module
+    options = cfg["overlay"]
     audio_queue = queue.Queue()     # capture -> analysis
     phrase_queue = PhraseQueue()    # analysis -> transcription
     text_queue = PhraseQueue()      # transcription -> translation
     screen_queue = queue.Queue()    # everything -> window
 
-    service = services.Service(cfg, key)
+    service = services.Service(cfg, key, deepgram_key)
     capture = Capture(cfg["audio"].get("device", "").strip(), audio_queue, screen_queue)
-    listener = Listener(cfg, audio_queue, phrase_queue, screen_queue)
-    only_with_game = is_yes(cfg["overlay"].get("only_with_game", "yes"))
-    if only_with_game:
-        listener.paused = True    # starts paused; turns on when the game opens
-        print("Game-only mode: listening starts when Arma Reforger opens (or Ctrl+F8).")
-    for thread in (capture, listener, Transcriber(cfg, service, phrase_queue, text_queue, screen_queue),
-                   Translator(service, text_queue, screen_queue)):
-        thread.start()
-    print("Capture, analysis, transcription and translation started (4 threads).")
+    listener = Listener(cfg, audio_queue, phrase_queue, screen_queue, service)
+    always_show = is_yes(options.get("always_show"))
+    # starts paused and turns on when the game opens, unless the person wants it always on
+    listener.paused = is_yes(options.get("only_with_game")) and not always_show
+    if listener.paused:
+        print("Game-only mode: listening starts when Arma Reforger opens (or with the hotkey).")
 
     root = tk.Tk()
+    root.withdraw()
 
     def window_error(kind, value, tb):
         import traceback
         show_error(t("err_window") + "\n" + "".join(traceback.format_exception(kind, value, tb)))
     root.report_callback_exception = window_error
+    theme.setup(root)
     overlay = None
     try:
         import overlay as overlay_module
         overlay = overlay_module.Overlay(root, cfg, FOLDER)
-        c = cfg["overlay"]
-        keys = {
-            "toggle": c.get("hotkey_toggle", "ctrl+f8"),
-            "lock_move": c.get("hotkey_lock_move", "ctrl+f9"),
-            "clear": c.get("hotkey_clear", "ctrl+f10"),
-        }
+        keys = {"toggle": options.get("hotkey_toggle"), "lock_move": options.get("hotkey_lock_move"),
+                "clear": options.get("hotkey_clear")}
         overlay_module.Hotkeys(keys, screen_queue).start()
-        overlay_module.GameWatcher(c.get("game_processes", "").split(","), screen_queue).start()
-        if is_yes(c.get("always_show", "no")):
-            overlay.show(True)
-        print("Hotkeys: %s on/off | %s lock/move | %s clear" % (
-            keys["toggle"], keys["lock_move"], keys["clear"]))
+        overlay_module.GameWatcher(options.get("game_processes").split(","), screen_queue).start()
+        print("Hotkeys: %s on/off | %s lock/move | %s clear" % tuple(keys.values()))
     except Exception:
         import traceback
         show_error(t("err_overlay") + "\n" + traceback.format_exc())
-    window = Window(root, listener, screen_queue, overlay)
-    window.service = service
-    window.only_with_game = only_with_game
-    window.toggle(pause=listener.paused)
+    window = window_module.Window(root, listener, screen_queue, overlay, cfg, service, restart, open_log)
+    if not listener.paused:
+        window.set_on(True)
 
-    tray = None
     try:
         import tray as tray_module
-        tray = tray_module.Tray(screen_queue, f"{t('app')} v{services.VERSION}")
-        tray.start()
+        window.tray = tray_module.Tray(screen_queue, f"{t('app')} v{services.VERSION}", window.toggle_key)
+        window.tray.start()
     except Exception:
         import traceback
         show_error(t("err_tray") + "\n" + traceback.format_exc())
+    for thread in (capture, listener, Transcriber(cfg, service, phrase_queue, text_queue, screen_queue),
+                   Translator(service, text_queue, screen_queue)):
+        thread.start()
+    print("Capture, analysis, transcription and translation started (4 threads).")
+
     # Closing the window with X only hides it; to quit, use the icon next to the clock.
-    root.protocol("WM_DELETE_WINDOW", window.hide if tray else root.destroy)
-    if tray and not is_yes(cfg["overlay"].get("show_window_on_start", "no")):
-        root.withdraw()
+    root.protocol("WM_DELETE_WINDOW", window.hide if window.tray else window.quit)
+    if first_run or not window.tray or is_yes(options.get("show_window_on_start")):
+        window.show_window()
+    else:
+        window.tray.notify(t("tray_running"))
     print("Ready. The translator icon is next to the Windows clock.")
     root.mainloop()
     capture.stop = True
     listener.stop = True
-    if tray:
-        tray.close()
+    if window.tray:
+        window.tray.close()
         time.sleep(0.3)
     os._exit(0)
 

@@ -1,6 +1,53 @@
 # Changelog
 
-Each update adds 0.01 to the version. **Bold** items are big changes.
+Small updates add 0.01 to the version. **Bold** items are big changes.
+
+## v2.00
+**The biggest update so far: new look, a full review of the code, and a way around Groq's much smaller free plan.**
+
+### New look
+- **Completely new interface**: dark theme with blue and violet "space" colors, new icon, dark title bar, rounded buttons, switches and sliders, sharp text on screens with 125%/150% scaling.
+- **New main window**: an indicator shows if the translator is on, off or waiting for the game; one big on/off button; sound level bar, so you can see if it hears anything; free quota left.
+- **New Settings window** with a page per subject and a scroll bar (before, the Save button could end up outside smaller screens). The sound output is now a list to pick from, and a hotkey is changed by just pressing it.
+- **New installation check window**, with a Paste button for the key (Ctrl+V does not work in it with Russian and Ukrainian keyboards).
+- The overlay has the new colors and is invisible while there is nothing to show, instead of leaving an empty black box over the game. Phrases are no longer cut in half when they don't all fit.
+
+### Free plan
+- **Groq cut its free plan on December 14, 2026: from 2,000 to 100 voice requests per day for each model, and from 20 to 10 per minute.** The old version used that up in a few minutes. Now the translator:
+  - sends only finished phrases while the quota is small (the live yellow subtitles come back by themselves on a bigger plan)
+  - moves to the next model when one runs out: 2 for voice and 2 for translation, each with its own quota
+  - keeps Groq for the final translation and uses Google Translate as the fallback
+  - says so clearly when the quota of the day is over
+- **Optional Deepgram key, for playing for hours**: US$ 200 of free credit, no card. It is used by itself when there is a key; Groq takes over if it fails. The program asks Deepgram not to use the audio for training.
+- If Groq removes a model, the next one is used instead of failing.
+
+### Problems fixed
+- **The program could open a black error window every time the game closed.**
+- **The translator went deaf when the headset was unplugged or changed**, or when there was no sound output on start. It now follows the Windows sound output by itself.
+- **"Save and restart" in the installed version** could break the new program, because it shared temporary files with the old one.
+- **Opening the program twice** ran two translators, using the quota twice. Now the second click just shows the window.
+- The translator closed itself when the game crashed or restarted for mods, or when Windows failed to list the programs. It now waits 1 minute for the game to come back (or doesn't close at all: new option).
+- "Show the overlay even without the game" did not work.
+- Phrases were lost when the internet dropped or the limit was reached; now the same phrase is tried again. Yellow lines could also stay on the screen forever.
+- The last phrase could wait forever when the PC went completely silent.
+- A wrong value, a `%`, or a file saved by Notepad in another format in `config.ini`, `vocabulary.txt` or the key file stopped the program. Now the default value is used, and an unreadable `config.ini` is kept as `config.broken.ini`.
+- Saving Settings with an old `config.ini` could turn missing options into the lowest value.
+- The overlay could be off the screen after changing the monitor or resolution.
+- An error inside the window could freeze it; Google Translate could hang forever without an answer.
+- Voices are clearer for the transcription: sounds above 8 kHz are filtered before converting, and 5.1/7.1 headsets no longer make the voice quieter.
+- When the AI model refuses to translate a phrase with swearing, Google translates it.
+- The tray icon comes back when Windows Explorer restarts. A hotkey that is a plain letter is refused (it would block that key in every program).
+
+### Helping new users
+- On start, a Windows notification shows where the program is. The first time, the window opens too.
+- Warnings when: no sound is coming, the key was refused, a hotkey is taken by another program, the game is in exclusive fullscreen.
+- The check no longer asks for Visual C++ (it comes with the program).
+
+### Behind the scenes
+- The program is now a folder instead of one big `.exe`: it opens faster and antivirus programs block it less.
+- Finding the game no longer starts a Windows program every 5 seconds.
+- New files `config.py`, `theme.py`, `window.py` and `winutil.py`. `deep-translator` is no longer needed; `Pillow` is new (it draws the interface).
+- 15 new automatic tests, with a fake server that imitates Groq and Deepgram.
 
 ## v1.06
 - **Fixed a crash on startup.** Since v1.02 the translator closed with an error right after starting (when creating the tray icon), because a variable hid the function that translates the menus. It now starts normally.

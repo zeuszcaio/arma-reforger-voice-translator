@@ -7,13 +7,13 @@ missing, and from the tray menu ("Check installation...").
 
 It tests, and explains in simple words (in the menu language):
   - Windows 10/11, 64-bit
-  - Visual C++ Redistributable
   - internet + connection to Groq, and whether the key is valid
+  - the Deepgram key, if there is one (optional, for long sessions)
   - the sound output that will be listened to (warns about virtual audio: Voicemeeter, CABLE...)
   - permission to write in the translator folder
   - tips: borderless window in the game, SmartScreen/antivirus
 
-Nothing here sends anything except a test request to Groq's /models (no audio, no text).
+Nothing here sends audio or text: only a test request to Groq (/models) and Deepgram (/projects).
 """
 
 import os
@@ -24,50 +24,18 @@ import threading
 import tkinter as tk
 import webbrowser
 
+import config
+import theme
+from paths import DATA_DIR as FOLDER
+from theme import px
 from ui_text import t
 
-from paths import DATA_DIR as FOLDER
-GROQ_KEYS_URL = "https://console.groq.com/keys"
-VCPP_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+KEY_PAGES = {"groq": "https://console.groq.com/keys", "deepgram": "https://console.deepgram.com/"}
+KEY_PROMPTS = {"groq": "key_prompt", "deepgram": "key_prompt_deepgram"}
 VIRTUAL_AUDIO = ("voicemeeter", "cable", "vb-audio", "virtual", "vaio", "steam streaming")
 
 OK, WARN, BAD, TIP = "ok", "warn", "bad", "tip"
-COLORS = {OK: "#6fdc6f", WARN: "#ffd866", BAD: "#ff6b6b", TIP: "#8ab4f8"}
-ICONS = {OK: "✔", WARN: "⚠", BAD: "✖", TIP: "ℹ"}
-
-
-# ----------------------------------------------------------------------------
-# Key file
-# ----------------------------------------------------------------------------
-
-def key_path(cfg):
-    return os.path.join(FOLDER, cfg.get("service", "key_file", fallback="groq_key.txt"))
-
-
-def read_key(cfg):
-    path = key_path(cfg)
-    try:
-        with open(path, "r", encoding="utf-8-sig") as f:
-            for line in f:
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    return line
-    except OSError:
-        pass
-    return None
-
-
-def save_key(cfg, key):
-    """Writes the key in the key file (keeps the # comment lines that are already there)."""
-    path = key_path(cfg)
-    comments = []
-    try:
-        with open(path, "r", encoding="utf-8-sig") as f:
-            comments = [l.rstrip("\n") for l in f if l.strip().startswith("#")]
-    except OSError:
-        pass
-    with open(path, "w", encoding="utf-8") as f:
-        f.write("\n".join(comments + [key.strip()]) + "\n")
+COLORS = {OK: theme.GREEN, WARN: theme.YELLOW, BAD: theme.RED, TIP: theme.LILAC}
 
 
 # ----------------------------------------------------------------------------
@@ -88,24 +56,6 @@ def check_windows():
     return OK, t("chk_windows_ok", v=name)
 
 
-def check_vcpp():
-    try:
-        import winreg
-    except ImportError:
-        return WARN, t("chk_vcpp_bad")
-    for view in (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY):
-        try:
-            k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
-                               r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64",
-                               0, winreg.KEY_READ | view)
-            installed, _ = winreg.QueryValueEx(k, "Installed")
-            if installed:
-                return OK, t("chk_vcpp_ok")
-        except OSError:
-            continue
-    return WARN, t("chk_vcpp_bad")
-
-
 def check_groq(cfg, key):
     """Returns two results: internet/Groq and the key."""
     import requests
@@ -121,9 +71,23 @@ def check_groq(cfg, key):
         return [net, (BAD, t("chk_key_missing"))]
     if resp.status_code == 200:
         return [net, (OK, t("chk_key_ok"))]
+    if resp.status_code == 403 and "country" in resp.text.lower():
+        return [(BAD, t("chk_net_bad"))]
     if resp.status_code in (401, 403):
         return [net, (BAD, t("chk_key_bad"))]
     return [net, (WARN, t("chk_key_unknown", code=resp.status_code))]
+
+
+def check_deepgram(key):
+    import requests
+    try:
+        resp = requests.get("https://api.deepgram.com/v1/projects", timeout=10,
+                            headers={"Authorization": f"Token {key}"})
+    except requests.RequestException:
+        return []                    # without internet: already said in the Groq line
+    if resp.status_code == 401:
+        return BAD, t("chk_deepgram_bad")
+    return OK, t("chk_deepgram_ok")  # a key that can only transcribe answers 403 here
 
 
 def check_audio(cfg):
@@ -169,19 +133,20 @@ def check_folder():
 def run_checks(cfg):
     """Runs everything. Returns a list of (status, text). Never raises."""
     results = []
-    key = read_key(cfg)
-    for check in (check_windows, check_vcpp, lambda: check_groq(cfg, key),
+    key, deepgram = config.read_key(cfg), config.read_key(cfg, "deepgram")
+    groq = lambda: [r for r in check_groq(cfg, key)
+                    if key or not deepgram or r[1] != t("chk_key_missing")]     # one key is enough
+    for check in (check_windows, groq, lambda: check_deepgram(deepgram) if deepgram else [],
                   lambda: check_audio(cfg), check_folder):
         try:
             r = check()
         except Exception as e:    # a check must never break the translator
             r = (WARN, f"{type(e).__name__}: {e}")
         results.extend(r if isinstance(r, list) else [r])
-    results.append((TIP, t("chk_game_tip")))
-    results.append((TIP, t("chk_av_tip")))
+    tips = [t("chk_game_tip")] + ([] if deepgram else [t("chk_quota_tip")])
     # The log only gets the result of each line (no key, nothing personal).
-    print("[check] " + ", ".join(s for s, _ in results[:-2]))
-    return results
+    print("[check] " + ", ".join(s for s, _ in results))
+    return results + [(TIP, tip) for tip in tips]
 
 
 # ----------------------------------------------------------------------------
@@ -189,126 +154,150 @@ def run_checks(cfg):
 # ----------------------------------------------------------------------------
 
 class CheckWindow:
-    BG = "#1e1e1e"
-
     def __init__(self, master, cfg, on_key_saved=None, on_close=None):
         self.cfg = cfg
         self.on_key_saved = on_key_saved
         self.on_close = on_close
         self.results = queue.Queue()
+        self.odd_key = None
         self.window = w = tk.Toplevel(master)
-        w.title(t("chk_title"))
-        w.configure(bg=self.BG)
-        w.geometry("660x700")
-        w.minsize(520, 420)
+        w.withdraw()
+        theme.window(w, f"{t('app')} - {t('chk_title')}", 760, 740, (600, 460))
         w.protocol("WM_DELETE_WINDOW", self.close)
 
-        tk.Label(w, text=t("chk_title"), fg="white", bg=self.BG,
-                 font=("Segoe UI", 15, "bold")).pack(anchor="w", padx=14, pady=(12, 2))
-        tk.Label(w, text=t("chk_intro"), fg="#bbbbbb", bg=self.BG, justify="left",
-                 wraplength=600, font=("Segoe UI", 10)).pack(anchor="w", padx=14, pady=(0, 8))
+        header = tk.Canvas(w, height=px(84), bg=theme.BG, highlightthickness=0, bd=0)
+        header.pack(fill="x")
+        header.create_image(0, 0, anchor="nw", image=theme.space(max(px(760), w.winfo_screenwidth()), px(84), seed=5))
+        header.create_image(px(24), px(42), anchor="w", image=theme.app_icon(px(42)))
+        header.create_text(px(80), px(42), anchor="w", text=t("chk_title"), fill="#ffffff", font=theme.font(16, True))
 
+        buttons = tk.Frame(w, bg=theme.BG)
+        buttons.pack(fill="x", side="bottom", padx=px(24), pady=px(14))
+        # becomes "Start the translator" when it was opened before the translator and there is a key
+        self.finish = theme.Button(buttons, t("btn_close"), self.close, "main", min_width=130)
+        self.finish.pack(side="right")
+        self.again = theme.Button(buttons, t("btn_check_again"), self.start)
+        self.again.pack(side="right", padx=px(8))
 
-        # key box (hidden until "Paste key..." is clicked)
-        self.key_box = tk.Frame(w, bg="#2a2a2a")
-        tk.Label(self.key_box, text=t("key_prompt"), fg="white", bg="#2a2a2a", justify="left",
-                 wraplength=580, font=("Segoe UI", 10)).pack(anchor="w", padx=8, pady=(6, 2))
-        row = tk.Frame(self.key_box, bg="#2a2a2a")
-        row.pack(fill="x", padx=8, pady=(0, 4))
-        self.key_entry = tk.Entry(row, show="*", font=("Segoe UI", 11))
-        self.key_entry.pack(side="left", fill="x", expand=True)
-        self.key_entry.bind("<Return>", lambda e: self.save_key())
-        tk.Button(row, text=t("btn_save_key"), width=10, command=self.save_key).pack(side="left", padx=(6, 0))
-        self.key_msg = tk.Label(self.key_box, text="", fg="#ffd866", bg="#2a2a2a", font=("Segoe UI", 9))
-        self.key_msg.pack(anchor="w", padx=8, pady=(0, 6))
-
-        buttons = tk.Frame(w, bg=self.BG)
-        buttons.pack(fill="x", side="bottom", padx=14, pady=(6, 12))
-        help_row = tk.Frame(buttons, bg=self.BG)      # first row: things to fix
-        help_row.pack(fill="x")
-        main_row = tk.Frame(buttons, bg=self.BG)      # second row: check again / close
-        main_row.pack(fill="x", pady=(6, 0))
-        tk.Button(help_row, text=t("btn_paste_key"), command=self.show_key_box).pack(side="left")
-        tk.Button(help_row, text=t("btn_get_key"),
-                  command=lambda: webbrowser.open(GROQ_KEYS_URL)).pack(side="left", padx=6)
-        self.vcpp_button = tk.Button(help_row, text=t("btn_vcpp"), command=lambda: webbrowser.open(VCPP_URL))
-        tk.Button(main_row, text=t("btn_close"), width=12, command=self.close).pack(side="right")
-        self.again = tk.Button(main_row, text=t("btn_check_again"), command=self.start)
-        self.again.pack(side="right", padx=6)
-        self.buttons = buttons
+        self.build_key_box()
 
         # the list goes last, so the buttons and the key box always keep their space
-        self.list = tk.Frame(w, bg=self.BG)
-        self.list.pack(fill="both", expand=True, padx=14)
+        area = theme.Scrolled(w)
+        area.pack(fill="both", expand=True, padx=(px(24), px(10)), pady=(px(12), 0))
+        theme.label(area.body, t("chk_intro"), 10, theme.SOFT, wrap=690).pack(anchor="w", pady=(0, px(8)))
+        self.list = theme.card(area.body)
+        self.list.pack(fill="x", padx=(0, px(10)))
 
+        w.deiconify()
         w.lift()
         w.focus_force()
         self.start()
 
+    # ---- keys ----
+    def build_key_box(self):
+        box = theme.card(self.window)
+        box.pack(side="bottom", fill="x", padx=px(24), pady=(px(12), 0))
+        tabs = tk.Frame(box, bg=theme.CARD)
+        tabs.pack(fill="x", padx=px(12), pady=(px(10), 0))
+        self.tabs = {"groq": theme.Button(tabs, "Groq", lambda: self.pick("groq"), size=9),
+                     "deepgram": theme.Button(tabs, t("key_optional"), lambda: self.pick("deepgram"), size=9)}
+        for button in self.tabs.values():
+            button.pack(side="left", padx=(0, px(6)))
+        self.prompt = theme.label(box, "", 10, theme.SOFT, wrap=680)
+        self.prompt.pack(anchor="w", padx=px(14), pady=px(8))
+        row = tk.Frame(box, bg=theme.CARD)
+        row.pack(fill="x", padx=px(14))
+        theme.Button(row, t("btn_save_key"), self.save_key, "main").pack(side="right")
+        # a button because Ctrl+V does not work in this box with a Russian or Ukrainian keyboard
+        theme.Button(row, t("btn_paste"), self.paste).pack(side="right", padx=px(8))
+        field = theme.Entry(row, show="•", size=11)
+        field.pack(side="left", fill="x", expand=True)
+        self.key_entry = field.entry
+        self.key_entry.bind("<Return>", lambda e: self.save_key())
+        last = tk.Frame(box, bg=theme.CARD)
+        last.pack(fill="x", padx=px(14), pady=(px(8), px(10)))
+        theme.Button(last, t("btn_get_key"), lambda: webbrowser.open(KEY_PAGES[self.service]), size=9).pack(side="left")
+        self.key_msg = theme.label(last, "", 9, theme.YELLOW, wrap=480)
+        self.key_msg.pack(side="left", padx=px(10))
+        self.pick("groq")
+
+    def pick(self, service):
+        self.service = service
+        for name, button in self.tabs.items():
+            button.set(kind="plain" if name == service else "quiet")
+        self.prompt.configure(text=t(KEY_PROMPTS[service]))
+        self.key_msg.configure(text="")
+        self.key_entry.delete(0, "end")
+        self.odd_key = None
+
+    def paste(self):
+        try:
+            text = self.window.clipboard_get()
+        except tk.TclError:              # empty, or a picture
+            return
+        self.key_entry.delete(0, "end")
+        self.key_entry.insert(0, config.clean_key(text))
+        self.key_entry.focus_set()
+
+    def save_key(self):
+        key = config.clean_key(self.key_entry.get())
+        if not key:
+            return
+        odd = " " in key or len(key) < 20 or (self.service == "groq" and not key.startswith("gsk_"))
+        if odd and self.odd_key != key:          # a second click on Save keeps it anyway
+            self.odd_key = key
+            self.key_msg.configure(text=t("key_odd"), fg=theme.YELLOW)
+            return
+        try:
+            config.save_key(self.cfg, key, self.service)
+        except OSError as e:
+            self.key_msg.configure(text=f"{t('chk_folder_bad')} ({e})", fg=theme.RED)
+            return
+        print(f"[check] {self.service} key saved")
+        self.key_entry.delete(0, "end")
+        self.key_msg.configure(text=t("key_saved"), fg=theme.GREEN)
+        if self.on_key_saved:
+            self.on_key_saved(key, self.service)
+        self.start()
+
+    # ---- list of results ----
     def start(self):
-        for child in self.list.winfo_children():
-            child.destroy()
-        tk.Label(self.list, text=t("chk_checking"), fg="#bbbbbb", bg=self.BG,
-                 font=("Segoe UI", 11)).pack(anchor="w", pady=4)
-        self.again.configure(state="disabled")
+        self.fill([(TIP, t("chk_checking"))])
+        self.again.enable(False)
         threading.Thread(target=lambda: self.results.put(run_checks(self.cfg)), daemon=True).start()
         self.window.after(200, self.wait_results)
 
     def wait_results(self):
         try:
+            if not self.window.winfo_exists():
+                return                   # closed before the checks ended
+        except tk.TclError:
+            return
+        try:
             results = self.results.get_nowait()
         except queue.Empty:
-            if self.window.winfo_exists():
-                self.window.after(200, self.wait_results)
+            self.window.after(200, self.wait_results)
             return
-        self.show(results)
+        self.fill(results)
+        self.again.enable(True)
+        has_key = config.read_key(self.cfg) or config.read_key(self.cfg, "deepgram")
+        self.finish.set(t("btn_start") if self.on_close and has_key else t("btn_close"))
+        # no valid key: leave the cursor in the box where the key goes
+        if any(text in (t("chk_key_missing"), t("chk_key_bad")) for _, text in results):
+            self.key_entry.focus_set()
 
-    def show(self, results):
+    def fill(self, results):
         for child in self.list.winfo_children():
             child.destroy()
-        for status, text in results:
-            row = tk.Frame(self.list, bg=self.BG)
-            row.pack(fill="x", pady=3)
-            tk.Label(row, text=ICONS[status], fg=COLORS[status], bg=self.BG, width=2,
-                     font=("Segoe UI", 12, "bold")).pack(side="left", anchor="n")
-            tk.Label(row, text=text, fg=COLORS[status] if status != OK else "#dddddd", bg=self.BG,
-                     justify="left", wraplength=560, font=("Segoe UI", 10)).pack(side="left", anchor="w")
-        self.again.configure(state="normal")
-        # the Visual C++ download button only appears when it is missing
-        if any(text == t("chk_vcpp_bad") for _, text in results):
-            self.vcpp_button.pack(side="left")
-        else:
-            self.vcpp_button.pack_forget()
-        # no valid key: open the paste box right away
-        if any(text in (t("chk_key_missing"), t("chk_key_bad")) for _, text in results):
-            self.show_key_box()
-        self.last = results
-
-    def show_key_box(self):
-        if not self.key_box.winfo_ismapped():
-            self.key_box.pack(side="bottom", fill="x", padx=14, pady=(4, 0), before=self.list)
-        self.key_entry.focus_set()
-
-    def save_key(self):
-        key = self.key_entry.get().strip().strip('"').strip()
-        if not key:
-            return
-        if not key.startswith("gsk_") or " " in key:
-            self.key_msg.configure(text=t("key_odd"), fg="#ffd866")
-            if getattr(self, "_odd_key", None) != key:   # second click on Save keeps it anyway
-                self._odd_key = key
-                return
-        try:
-            save_key(self.cfg, key)
-        except OSError as e:
-            self.key_msg.configure(text=f"{t('chk_folder_bad')} ({e})", fg="#ff6b6b")
-            return
-        print("[check] key saved")
-        self.key_entry.delete(0, "end")
-        self.key_msg.configure(text=t("key_saved"), fg="#6fdc6f")
-        if self.on_key_saved:
-            self.on_key_saved(key)
-        self.start()
+        for i, (status, text) in enumerate(results):
+            if i:
+                tk.Frame(self.list, bg=theme.BORDER, height=1).pack(fill="x", padx=px(14))
+            row = tk.Frame(self.list, bg=theme.CARD)
+            row.pack(fill="x", padx=px(14), pady=px(8))
+            tk.Label(row, image=theme.icon(status, px(18), COLORS[status], theme.CARD),
+                     bg=theme.CARD).pack(side="left", anchor="n")
+            theme.label(row, text, 10, COLORS[status] if status in (WARN, BAD) else theme.TEXT,
+                        wrap=630).pack(side="left", padx=px(10))
 
     def close(self):
         try:
@@ -319,9 +308,10 @@ class CheckWindow:
 
 
 def run_blocking(cfg):
-    """Shows the check before the translator starts (own Tk root). Returns the key, or None."""
+    """Shows the check before the translator starts (own Tk root)."""
     root = tk.Tk()
     root.withdraw()
-    CheckWindow(root, cfg, on_close=root.destroy)
+    theme.setup(root)
+    CheckWindow(root, cfg, on_close=root.quit)
     root.mainloop()
-    return read_key(cfg)
+    root.destroy()
