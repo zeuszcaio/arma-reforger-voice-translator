@@ -1,6 +1,6 @@
 # Builds the Windows installer (ReforgerVoiceTranslator-Setup-vX.XX.exe):
-#  1. PyInstaller turns the program into one ReforgerVoiceTranslator.exe
-#     (config.ini, vocabulary.txt and groq_key.example.txt go inside it as defaults).
+#  1. PyInstaller (installer/translator.spec) makes a folder with ReforgerVoiceTranslator.exe
+#     and everything it needs, so nobody has to install Python.
 #  2. Inno Setup wraps it in an installer (installer/installer.iss) with Desktop and
 #     Start menu icons and an uninstaller.
 # - When a Release is published: the installer is attached to that Release.
@@ -30,13 +30,7 @@ jobs:
           pip install -r requirements.txt pyinstaller
 
       - name: Build the .exe
-        run: >
-          pyinstaller --noconfirm --onefile --windowed
-          --name ReforgerVoiceTranslator
-          --add-data "config.ini;." --add-data "vocabulary.txt;." --add-data "groq_key.example.txt;."
-          --hidden-import paths --hidden-import overlay --hidden-import tray --hidden-import settings
-          --hidden-import ui_text --hidden-import checkup --hidden-import deep_translator
-          translator.py
+        run: pyinstaller --noconfirm installer/translator.spec
 
       - name: Build the installer
         shell: pwsh

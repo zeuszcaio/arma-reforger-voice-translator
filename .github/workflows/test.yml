@@ -30,13 +30,7 @@ jobs:
         run: python tests/smoke_test.py
 
       - name: Build the .exe
-        run: >
-          pyinstaller --noconfirm --onefile --windowed
-          --name ReforgerVoiceTranslator
-          --add-data "config.ini;." --add-data "vocabulary.txt;." --add-data "groq_key.example.txt;."
-          --hidden-import paths --hidden-import overlay --hidden-import tray --hidden-import settings
-          --hidden-import ui_text --hidden-import checkup --hidden-import deep_translator
-          translator.py
+        run: pyinstaller --noconfirm installer/translator.spec
 
       - name: Build the installer
         shell: pwsh

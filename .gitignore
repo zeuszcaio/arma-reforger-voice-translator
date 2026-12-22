@@ -3,3 +3,6 @@ log.txt
 overlay_position.json
 __pycache__/
 *.pyc
+deepgram_key.txt
+config.broken.ini
+*.tmp

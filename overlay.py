@@ -16,13 +16,16 @@ import ctypes
 import json
 import os
 import re
-import subprocess
 import threading
 import time
 import tkinter as tk
 from ctypes import wintypes
 
+import theme
+import winutil
+from config import is_yes
 from ui_text import t
+from window import language_tag
 
 user32 = ctypes.windll.user32
 
@@ -41,10 +44,13 @@ _get_long.restype = ctypes.c_ssize_t
 _get_long.argtypes = [wintypes.HWND, ctypes.c_int]
 _set_long.restype = ctypes.c_ssize_t
 _set_long.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_ssize_t]
+user32.GetParent.restype = wintypes.HWND
+user32.GetParent.argtypes = [wintypes.HWND]
+user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
 
-
-def is_yes(value):
-    return (value or "").strip().lower() in ("yes", "y", "1", "true", "on", "sim", "s")
+BACK = "#07060f"           # black with a hint of violet
 
 
 # ----------------------------------------------------------------------------
@@ -53,7 +59,7 @@ def is_yes(value):
 
 def parse_hotkey(text):
     """'ctrl+f8' -> (modifiers, key_code)."""
-    mods, vk = 0, None
+    mods, vk, is_f = 0, None, False
     for part in text.lower().replace(" ", "").split("+"):
         if part in ("ctrl", "control"):
             mods |= MOD_CONTROL
@@ -61,11 +67,14 @@ def parse_hotkey(text):
             mods |= MOD_ALT
         elif part == "shift":
             mods |= MOD_SHIFT
-        elif part.startswith("f") and part[1:].isdigit():
-            vk = 0x70 + int(part[1:]) - 1          # F1 = 0x70
-        elif len(part) == 1 and part.isalnum():
+        elif re.fullmatch(r"f([1-9]|1[0-9]|2[0-4])", part):
+            vk, is_f = 0x70 + int(part[1:]) - 1, True          # F1 = 0x70
+        elif re.fullmatch(r"[a-z0-9]", part):
             vk = ord(part.upper())
-    if vk is None:
+        else:
+            raise ValueError(t("hotkey_invalid", k=text))
+    # A plain letter would stop working in every other program, so it needs Ctrl, Alt or Shift.
+    if vk is None or not (mods or is_f):
         raise ValueError(t("hotkey_invalid", k=text))
     return mods | MOD_NOREPEAT, vk
 
@@ -87,11 +96,11 @@ class Hotkeys(threading.Thread):
                     names[i] = name
                     print(f"[hotkey] {text} ready ({name})")
                 else:
-                    self.screen_queue.put(("status", t("hotkey_in_use", k=text)))
+                    self.screen_queue.put(("notice", t("hotkey_in_use", k=text)))
             except ValueError as e:
-                self.screen_queue.put(("status", str(e)))
+                self.screen_queue.put(("notice", str(e)))
         msg = wintypes.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) != 0:
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             if msg.message == WM_HOTKEY and msg.wParam in names:
                 self.screen_queue.put(("key", names[msg.wParam]))
 
@@ -107,42 +116,27 @@ class GameWatcher(threading.Thread):
         self.screen_queue = screen_queue
 
     def game_running(self):
-        try:
-            out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True,
-                                 text=True, creationflags=0x08000000).stdout.lower()
-        except Exception:
-            return False
-        return any(f'"{p}"' in out for p in self.processes)
+        """True, False, or None when Windows didn't answer (then nothing changes)."""
+        programs = winutil.running_programs()
+        return None if programs is None else any(p in programs for p in self.processes)
 
     def run(self):
         state = None
         while True:
-            running = self.game_running()
-            if running != state:
+            try:
+                running = self.game_running()
+            except Exception as e:
+                print("[game] could not read the list of programs:", e)
+                running = None
+            if running is not None and running != state:
                 state = running
                 self.screen_queue.put(("game", running))
-            time.sleep(5)
+            time.sleep(3)
 
 
 # ----------------------------------------------------------------------------
-# Language tags and game names
+# Game names
 # ----------------------------------------------------------------------------
-
-TAGS = {"english": "EN", "russian": "RU", "spanish": "ES", "german": "DE", "french": "FR",
-        "polish": "PL", "czech": "CZ", "ukrainian": "UA", "italian": "IT", "dutch": "NL",
-        "turkish": "TR", "portuguese": "PT", "chinese": "ZH", "japanese": "JA", "korean": "KO",
-        "swedish": "SV", "finnish": "FI", "hungarian": "HU", "romanian": "RO", "greek": "EL",
-        "arabic": "AR", "slovak": "SK", "danish": "DA", "norwegian": "NO", "serbian": "SR",
-        "croatian": "HR", "bulgarian": "BG", "lithuanian": "LT", "latvian": "LV",
-        "estonian": "ET", "hebrew": "HE", "persian": "FA", "hindi": "HI", "indonesian": "ID"}
-
-
-def language_tag(language):
-    language = (language or "").strip().lower()
-    if not language or language == "?":
-        return "??"
-    return TAGS.get(language, language[:2].upper())
-
 
 def load_names():
     """Builds a search pattern with all names from vocabulary.txt (the ones that start with
@@ -178,22 +172,26 @@ class Overlay:
         self.window.attributes("-topmost", True)
         self.opacity = opacity
         self.window.attributes("-alpha", 0.0)          # starts invisible
-        self.window.configure(bg="#000000")
+        self.window.configure(bg=BACK)
 
-        self.window.geometry(self.read_position(root))
+        self.window.geometry(self.read_position())
 
         self.banner = tk.Label(self.window, text=t("move_banner"),
-                               bg="#ffd866", fg="#000000", font=("Segoe UI", 9), anchor="w")
-        self.text = tk.Text(self.window, wrap="word", bg="#000000", fg="#ffffff", bd=0,
-                            highlightthickness=0, font=("Segoe UI", size, "bold"),
-                            cursor="arrow", padx=8, pady=6)
+                               bg=theme.ACCENT, fg="#ffffff", font=theme.font(9, True), anchor="w",
+                               padx=theme.px(8), pady=theme.px(3))
+        # thin blue-to-violet line on the left
+        self.edge = tk.Frame(self.window, bg=theme.ACCENT, width=theme.px(3))
+        self.edge.pack(side="left", fill="y")
+        self.text = tk.Text(self.window, wrap="word", bg=BACK, fg="#ffffff", bd=0,
+                            highlightthickness=0, font=theme.font(size, True),
+                            cursor="arrow", padx=theme.px(10), pady=theme.px(6))
         self.text.pack(fill="both", expand=True)
-        self.text.tag_config("original", foreground="#aaaaaa", font=("Segoe UI", max(8, size - 5)))
+        self.text.tag_config("original", foreground="#b4b5d6", font=theme.font(max(8, size - 5)))
         self.text.tag_config("translation", foreground="#ffffff")
-        self.text.tag_config("partial", foreground="#ffd866")
-        self.text.tag_config("flash", background="#3a6ea5", foreground="#ffffff")
-        self.text.tag_config("language", foreground="#7fb3ff", font=("Segoe UI", max(8, size - 5), "bold"))
-        self.text.tag_config("name", foreground="#8ee07a")
+        self.text.tag_config("partial", foreground=theme.YELLOW)
+        self.text.tag_config("flash", background="#4b3bb5", foreground="#ffffff")
+        self.text.tag_config("language", foreground=theme.LILAC, font=theme.font(max(8, size - 5), True))
+        self.text.tag_config("name", foreground=theme.GREEN)
         self.text.tag_raise("name")
         self.names = load_names()
         self.text.tag_raise("flash")
@@ -202,17 +200,17 @@ class Overlay:
         self.text.configure(state="disabled")
 
         # Free-plan limit warning (only shows up when it is running out)
-        self.limit = tk.Label(self.window, text="", bg="#000000", fg="#ff8c42",
-                              font=("Segoe UI", 9, "bold"), anchor="e")
+        self.limit = tk.Label(self.window, text="", bg=BACK, fg="#ff9d5c",
+                              font=theme.font(9, True), anchor="e", padx=theme.px(8))
         self.limit_text = ""
-        self.error = tk.Label(self.window, text="", bg="#000000", fg="#ff5555",
-                              font=("Segoe UI", 9, "bold"), anchor="w")
+        self.error = tk.Label(self.window, text="", bg=BACK, fg=theme.RED,
+                              font=theme.font(9, True), anchor="w", padx=theme.px(8))
         self._error_id = None
-        self.offline = tk.Label(self.window, text=t("no_internet"), bg="#5a0000",
-                                fg="#ffffff", font=("Segoe UI", 10, "bold"))
+        self.offline = tk.Label(self.window, text=t("no_internet"), bg="#5c1030",
+                                fg="#ffffff", font=theme.font(10, True))
 
-        self.grip = tk.Label(self.window, text="◢", bg="#000000", fg="#ffd866",
-                             font=("Segoe UI", 12), cursor="size_nw_se")
+        self.grip = tk.Label(self.window, text="◢", bg=BACK, fg=theme.LILAC,
+                             font=theme.font(12), cursor="size_nw_se")
 
         for w in (self.window, self.text, self.banner):
             w.bind("<ButtonPress-1>", self.start_drag)
@@ -224,11 +222,14 @@ class Overlay:
 
         self.lines = {}           # id -> [time_received, final, original, translation, language]
         self.visible = False
+        self.greet_until = 0.0
+        self.warnings = set()     # warnings on screen now
         self.locked = True
         self.window.deiconify()   # always exists, but stays invisible until turned on
         self.window.update_idletasks()
         print("[overlay] created at", self.window.geometry())
         self.hwnd = user32.GetParent(self.window.winfo_id()) or self.window.winfo_id()
+        winutil.round_corners(self.hwnd)
         self.apply_style()
 
         # Small "off" dot (10x10 window, the mouse goes through it)
@@ -236,7 +237,7 @@ class Overlay:
         self.dot_window.overrideredirect(True)
         self.dot_window.attributes("-topmost", True)
         self.dot_window.attributes("-alpha", 0.0)
-        tk.Frame(self.dot_window, bg="#ff5555", width=10, height=10).pack()
+        tk.Frame(self.dot_window, bg=theme.RED, width=10, height=10).pack()
         self.dot_window.update_idletasks()
         self.dot_hwnd = user32.GetParent(self.dot_window.winfo_id()) or self.dot_window.winfo_id()
         e = _get_long(self.dot_hwnd, GWL_EXSTYLE)
@@ -245,22 +246,33 @@ class Overlay:
         root.after(1000, self.maintenance)
 
     # ---- position ----
-    def read_position(self, root):
+    def read_position(self):
+        """Saved position. If that monitor is gone or the resolution changed, goes back to the
+        default place: an overlay outside the screen would look like a broken program."""
+        width, height = theme.px(560), theme.px(190)
+        x = (self.window.winfo_screenwidth() - width) // 2      # top center,
+        y = theme.px(110)                                       # below the game's compass
         try:
             with open(self.position_file, "r", encoding="utf-8") as f:
-                return json.load(f)["geometry"]
-        except Exception:
-            width, height = 560, 170
-            x = (root.winfo_screenwidth() - width) // 2     # top center,
-            y = 110                                         # below the game's compass
-            return f"{width}x{height}+{x}+{y}"
+                w, h, left, top = (int(n) for n in re.fullmatch(
+                    r"(\d+)x(\d+)\+(-?\d+)\+(-?\d+)", json.load(f)["geometry"]).groups())
+            sx, sy, sw, sh = winutil.virtual_screen(self.window)
+            inside = (min(left + w, sx + sw) - max(left, sx) >= 100
+                      and min(top + h, sy + sh) - max(top, sy) >= 40)
+            if inside and w >= 100 and h >= 40:
+                width, height, x, y = w, h, left, top
+            else:
+                print("[overlay] the saved position is outside the screen, using the default place")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+        return f"{width}x{height}+{x}+{y}"
 
     def save_position(self):
         try:
             with open(self.position_file, "w", encoding="utf-8") as f:
                 json.dump({"geometry": self.window.geometry()}, f)
-        except Exception:
-            pass
+        except OSError as e:
+            print("[overlay] could not save the position:", e)
 
     def start_drag(self, e):
         self._x, self._y = e.x_root, e.y_root
@@ -282,6 +294,7 @@ class Overlay:
         w = max(220, self._w + e.x_root - self._x)
         h = max(60, self._h + e.y_root - self._y)
         self.window.geometry(f"{w}x{h}")
+        self.draw()
         return "break"
 
     # ---- style (click-through / never steal focus) ----
@@ -301,19 +314,35 @@ class Overlay:
             self.grip.place_forget()
             self.save_position()
         else:
-            self.banner.pack(fill="x", side="top", before=self.text)
+            self.banner.pack(fill="x", side="top", before=self.edge)
             self.grip.place(relx=1.0, rely=1.0, anchor="se")
             self.show(True)
+            self.dot(False)
         self.apply_style()
+        self.refresh_opacity()
 
     def show(self, yes):
+        if not yes and not self.locked:
+            self.toggle_lock()             # never leave the move mode on while hidden
         # Hide/show by changing the transparency (not by closing the window),
         # so the overlay never "steals" the game's focus when it appears.
+        if yes and not self.visible:
+            self.greet_until = time.time() + 5       # says "ready" for a moment, then waits invisible
         self.visible = bool(yes)
-        print("[overlay]", "showing" if yes else "hidden", "at", self.window.geometry())
-        self.window.attributes("-alpha", self.opacity if yes else 0.0)
+        print("[overlay]", "on" if yes else "off", "at", self.window.geometry())
+        self.draw()
         self.apply_style()
         self.on_top()
+
+    def refresh_opacity(self):
+        """With nothing to show the overlay is invisible, so there is no empty box over the game."""
+        something = self.lines or self.warnings or not self.locked or time.time() < self.greet_until
+        self.window.attributes("-alpha", self.opacity if self.visible and something else 0.0)
+
+    def warn(self, name, yes):
+        """Remembers which warnings are on screen."""
+        (self.warnings.add if yes else self.warnings.discard)(name)
+        self.refresh_opacity()
 
     def on_top(self, hwnd=None):
         HWND_TOPMOST = -1
@@ -338,14 +367,21 @@ class Overlay:
             self.offline.pack_forget()
         else:
             self.offline.pack(fill="x", side="top", before=self.text)
+        self.warn("offline", not ok)
 
     def error_warning(self, text):
         """Shows an error in red for 10 seconds."""
-        self.error.configure(text="✖ " + text[:90])
+        self.error.configure(text="✖ " + " ".join(text.split())[:90])
         self.error.pack(fill="x", side="bottom", before=self.text)
         if self._error_id:
             self.window.after_cancel(self._error_id)
-        self._error_id = self.window.after(10000, self.error.pack_forget)
+        self._error_id = self.window.after(10000, self.hide_error)
+        self.warn("error", True)
+
+    def hide_error(self):
+        self._error_id = None
+        self.error.pack_forget()
+        self.warn("error", False)
 
     def limit_warning(self, text):
         if text == self.limit_text:
@@ -356,6 +392,7 @@ class Overlay:
             self.limit.pack(fill="x", side="bottom", before=self.text)
         else:
             self.limit.pack_forget()
+        self.warn("limit", bool(text))
 
     # ---- text ----
     def phrase(self, phrase_id, final, language, original, translation):
@@ -367,7 +404,7 @@ class Overlay:
             self.flashing = phrase_id
             self.window.after(self.flash_ms, self.stop_flash, phrase_id)
         self.lines[phrase_id] = [time.time(), final, original, translation, language]
-        while len(self.lines) > self.max_lines:
+        while len(self.lines) > max(self.max_lines, 1):
             self.lines.pop(min(self.lines))
         self.draw()
 
@@ -385,9 +422,25 @@ class Overlay:
         self.draw()
 
     def draw(self):
+        """Draws the phrases. If they don't all fit in the overlay, the oldest ones are left out,
+        so no phrase shows up cut in half."""
+        ids = sorted(self.lines)
+        self.draw_phrases(ids)
+        while len(ids) > 1 and self.overflows():
+            ids = ids[1:]
+            self.draw_phrases(ids)
+        self.refresh_opacity()
+
+    def overflows(self):
+        self.text.update_idletasks()
+        height = self.text.count("1.0", "end-1c", "ypixels")
+        height = height[0] if isinstance(height, tuple) else height or 0
+        return self.text.winfo_height() > 1 and height > self.text.winfo_height() - theme.px(8)
+
+    def draw_phrases(self, ids):
         self.text.configure(state="normal")
         self.text.delete("1.0", "end")
-        for phrase_id in sorted(self.lines):
+        for phrase_id in ids:
             _, final, original, translation, language = self.lines[phrase_id]
             tag = "[" + language_tag(language) + "] "
             if self.show_original:
@@ -400,6 +453,8 @@ class Overlay:
                 self.text.insert("end", tag, "language")
             self.insert_with_names(translation if final else translation + " ...", extra)
             self.text.insert("end", "\n", style)
+        if not ids and time.time() < self.greet_until:
+            self.text.insert("end", t("feed_title_on"), "original")
         self.text.see("end")
         self.text.configure(state="disabled")
 
@@ -418,12 +473,19 @@ class Overlay:
 
     def maintenance(self):
         # Old lines disappear, and the overlay goes back on top in case the game covers it.
-        now = time.time()
-        old = [i for i, f in self.lines.items() if f[1] and now - f[0] > self.hide_after]
-        for i in old:
-            self.lines.pop(i)
-        if old:
-            self.draw()
-        if self.visible:
-            self.on_top()
-        self.window.after(1000, self.maintenance)
+        try:
+            now = time.time()
+            # A yellow line whose final version never came (no internet, limit) goes away too.
+            old = [i for i, f in self.lines.items()
+                   if now - f[0] > (self.hide_after if f[1] else max(20, self.hide_after))]
+            for i in old:
+                self.lines.pop(i)
+            if old:
+                self.draw()
+            if self.greet_until and now > self.greet_until:
+                self.greet_until = 0.0
+                self.draw()
+            if self.visible:
+                self.on_top()
+        finally:
+            self.window.after(1000, self.maintenance)

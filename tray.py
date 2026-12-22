@@ -8,6 +8,7 @@ Built only with Windows itself (ctypes), nothing to install.
 """
 
 import ctypes
+import os
 import threading
 from ctypes import wintypes
 
@@ -22,8 +23,9 @@ WM_DESTROY, WM_CLOSE, WM_NULL = 0x0002, 0x0010, 0x0000
 WM_APP = 0x8000
 WM_TRAY = WM_APP + 1
 WM_LBUTTONDBLCLK, WM_RBUTTONUP = 0x0203, 0x0205
+NIN_BALLOONUSERCLICK = 0x0405
 NIM_ADD, NIM_MODIFY, NIM_DELETE = 0, 1, 2
-NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
+NIF_MESSAGE, NIF_ICON, NIF_TIP, NIF_INFO = 1, 2, 4, 16
 TPM_RIGHTBUTTON, TPM_RETURNCMD = 0x0002, 0x0100
 MF_STRING, MF_SEPARATOR = 0x0, 0x800
 IDI_APPLICATION = 32512
@@ -66,7 +68,14 @@ user32.DestroyWindow.argtypes = [wintypes.HWND]
 shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, ctypes.POINTER(NOTIFYICONDATAW)]
 kernel32.GetModuleHandleW.restype = wintypes.HMODULE
 
+user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+                              ctypes.c_int, ctypes.c_int, wintypes.UINT]
+user32.LoadImageW.restype = wintypes.HANDLE
+kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+
+from paths import DEFAULTS_DIR
 from ui_text import t
+from winutil import TRAY_CLASS, WM_SHOW_WINDOW
 
 # (code, text key in ui_text.py, action). The text is translated when the menu opens.
 OPTIONS = [(1, "tray_show", "show"), (2, "tray_toggle", "toggle"),
@@ -76,19 +85,29 @@ OPTIONS = [(1, "tray_show", "show"), (2, "tray_toggle", "toggle"),
 
 
 class Tray(threading.Thread):
-    def __init__(self, screen_queue, tip="Reforger Voice Translator"):
-        super().__init__(daemon=True)
+    def __init__(self, screen_queue, tip="Reforger Voice Translator", toggle_key="Ctrl+F8"):
+        super().__init__(daemon=True, name="Tray")
+        self.toggle_key = toggle_key
+        self.waiting = None          # balloon asked for before the icon existed
+        self.taskbar_created = 0
         self.screen_queue = screen_queue
         self.tip = tip
         self.hwnd = None
+        self.ready = False
         self._proc = WNDPROC(self._wndproc)    # keep the reference (otherwise Python frees it)
 
     def _wndproc(self, hwnd, msg, wparam, lparam):
         if msg == WM_TRAY:
-            if lparam == WM_LBUTTONDBLCLK:
+            if lparam in (WM_LBUTTONDBLCLK, NIN_BALLOONUSERCLICK):
                 self.screen_queue.put(("tray", "show"))
             elif lparam == WM_RBUTTONUP:
                 self._menu(hwnd)
+            return 0
+        if msg == WM_SHOW_WINDOW:            # the program was opened again: show this one
+            self.screen_queue.put(("tray", "show"))
+            return 0
+        if msg and msg == self.taskbar_created:      # Windows Explorer restarted: the icon is gone
+            self._add_icon()
             return 0
         if msg == WM_CLOSE:
             user32.DestroyWindow(hwnd)
@@ -105,7 +124,7 @@ class Tray(threading.Thread):
             if code is None:
                 user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
             else:
-                user32.AppendMenuW(menu, MF_STRING, code, t(text) + (" (Ctrl+F8)" if action == "toggle" else ""))
+                user32.AppendMenuW(menu, MF_STRING, code, t(text) + (f" ({self.toggle_key})" if action == "toggle" else ""))
         pos = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(pos))
         user32.SetForegroundWindow(hwnd)     # needed so the menu closes when clicking outside
@@ -129,24 +148,45 @@ class Tray(threading.Thread):
             d = self._data()
             shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(d))
 
+    def _add_icon(self):
+        path = os.path.join(DEFAULTS_DIR, "assets", "icon.ico")
+        icon = user32.LoadImageW(None, path, 1, user32.GetSystemMetrics(49), user32.GetSystemMetrics(50), 0x10)
+        d = self._data()
+        d.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
+        d.uCallbackMessage = WM_TRAY
+        d.hIcon = icon or user32.LoadIconW(None, ctypes.c_void_p(IDI_APPLICATION))
+        d.szTip = self.tip[:127]
+        if shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(d)):
+            print("[tray] icon created next to the clock")
+            self.ready = True
+        else:
+            print("[tray] could not create the icon next to the clock")
+
+    def notify(self, text):
+        """Windows notification coming from the icon."""
+        if not self.ready:
+            self.waiting = text
+            return
+        d = self._data()
+        d.uFlags = NIF_INFO
+        d.szInfo = text[:255]
+        d.szInfoTitle = t("app")[:63]
+        d.dwInfoFlags = 0x10          # no sound
+        shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(d))
+
     def run(self):
         inst = kernel32.GetModuleHandleW(None)
         wclass = WNDCLASSW()
         wclass.lpfnWndProc = self._proc
         wclass.hInstance = inst
-        wclass.lpszClassName = "ReforgerVoiceTranslatorTray"
+        wclass.lpszClassName = TRAY_CLASS
         user32.RegisterClassW(ctypes.byref(wclass))
         self.hwnd = user32.CreateWindowExW(0, wclass.lpszClassName, "Reforger Voice Translator", 0,
                                            0, 0, 0, 0, None, None, inst, None)
-        d = self._data()
-        d.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP
-        d.uCallbackMessage = WM_TRAY
-        d.hIcon = user32.LoadIconW(None, ctypes.c_void_p(IDI_APPLICATION))
-        d.szTip = self.tip
-        if not shell32.Shell_NotifyIconW(NIM_ADD, ctypes.byref(d)):
-            print("[tray] could not create the icon next to the clock")
-        else:
-            print("[tray] icon created next to the clock")
+        self.taskbar_created = user32.RegisterWindowMessageW("TaskbarCreated")
+        self._add_icon()
+        if self.waiting:
+            self.notify(self.waiting)
         msg = wintypes.MSG()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
             user32.TranslateMessage(ctypes.byref(msg))
@@ -155,11 +195,3 @@ class Tray(threading.Thread):
     def close(self):
         if self.hwnd:
             user32.PostMessageW(self.hwnd, WM_CLOSE, 0, 0)
-
-
-def message(text, title="Reforger Voice Translator"):
-    """Windows message box (for errors, since there is no console window anymore)."""
-    try:
-        user32.MessageBoxW(None, text, title, 0x30)
-    except Exception:
-        pass
